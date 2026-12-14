@@ -28,6 +28,12 @@ describe('App', () => {
     expect(screen.getByText('Trang tìm phòng sẽ có ở bản tiếp theo')).toBeInTheDocument();
   });
 
+  it('/khach-san hiện trang giới thiệu khách sạn, không cần đăng nhập', () => {
+    renderAt('/khach-san');
+    expect(screen.getByRole('heading', { level: 1, name: 'Khách sạn Hoa Sen' })).toBeInTheDocument();
+    expect(screen.queryByText('Trang này đang được xây dựng')).not.toBeInTheDocument();
+  });
+
   it('đường dẫn chưa có trang → "Trang này đang được xây dựng"', () => {
     renderAt('/tim-phong');
     expect(screen.getByText('Trang này đang được xây dựng')).toBeInTheDocument();

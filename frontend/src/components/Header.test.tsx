@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Header from './Header';
 import { Providers, mockFetch, tenant, landlord, admin } from '../test-utils';
@@ -55,6 +55,15 @@ describe('Header', () => {
     expect(link('Quản lý tin')).toHaveAttribute('href', '/admin/phong');
     expect(link('Quản lý tài khoản')).toHaveAttribute('href', '/admin/tai-khoan');
     expect(link('Tìm phòng')).toBeNull();
+  });
+
+  it('mọi vai (khách, tenant, landlord, admin) đều thấy link Khách sạn', async () => {
+    for (const user of [null, tenant, landlord, admin]) {
+      localStorage.clear();
+      await renderAs(user);
+      expect(link('Khách sạn')).toHaveAttribute('href', '/khach-san');
+      cleanup();
+    }
   });
 
   it('menu người dùng có Đổi mật khẩu và Đăng xuất; đăng xuất xoá token', async () => {
