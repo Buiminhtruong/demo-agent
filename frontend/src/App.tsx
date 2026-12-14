@@ -7,18 +7,8 @@ import ChangePasswordPage from './pages/ChangePasswordPage';
 import MyRoomsPage from './pages/MyRoomsPage';
 import { RoomFormRoute } from './pages/RoomFormPage';
 import HotelPage from './pages/HotelPage';
-
-// Trang chủ tạm: thay bằng trang thật ở ticket tìm phòng.
-function HomePlaceholder() {
-  return (
-    <div className="wrap">
-      <h1>Chào mừng đến ThuêPhòng</h1>
-      <p>
-        <strong>Tìm phòng</strong>: <span>Trang tìm phòng sẽ có ở bản tiếp theo</span>
-      </p>
-    </div>
-  );
-}
+import SearchPage from './pages/SearchPage';
+import RoomDetailPage from './pages/RoomDetailPage';
 
 // Trang tạm cho các đường dẫn chưa làm (link trên Header của ticket sau).
 function UnderConstruction() {
@@ -35,7 +25,9 @@ export default function App() {
       <Header />
       <main>
         <Routes>
-          <Route path="/" element={<HomePlaceholder />} />
+          <Route path="/" element={<SearchPage />} />
+          <Route path="/tim-phong" element={<SearchPage />} />
+          <Route path="/phong/:id" element={<RoomDetailPage />} />
           <Route path="/dang-nhap" element={<LoginPage />} />
           <Route path="/dang-ky" element={<RegisterPage />} />
           <Route path="/khach-san" element={<HotelPage />} />

@@ -48,6 +48,41 @@ export interface Room {
   pendingAppointmentCount?: number;
 }
 
+export interface RoomCardDto {
+  id: number;
+  title: string;
+  price: number;
+  area: number;
+  districtName: string;
+  provinceName: string;
+  coverUrl: string | null;
+}
+
+export interface RoomSearchResult {
+  items: RoomCardDto[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface RoomDetail {
+  id: number;
+  title: string;
+  description: string;
+  price: number;
+  area: number;
+  provinceCode: string;
+  provinceName: string;
+  districtCode: string;
+  districtName: string;
+  address: string;
+  status: 'available' | 'rented';
+  photos: RoomPhoto[];
+  createdAt: string;
+  ownerName: string;
+  canBook: boolean;
+}
+
 export interface RegisterInput {
   email: string;
   password: string;
