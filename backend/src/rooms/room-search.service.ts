@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
+import { AppointmentLifecycleService } from '../appointments/appointment-lifecycle.service';
 import { District } from '../locations/district.entity';
 import { Province } from '../locations/province.entity';
 import { User } from '../users/user.entity';
@@ -44,6 +45,7 @@ export class RoomSearchService {
     private readonly provinces: Repository<Province>,
     @InjectRepository(District)
     private readonly districts: Repository<District>,
+    private readonly appointments: AppointmentLifecycleService,
   ) {}
 
   async search(query: SearchRoomsQuery): Promise<SearchRoomsResult> {
@@ -115,10 +117,7 @@ export class RoomSearchService {
       where: { id: roomId },
       relations: { province: true, district: true, photos: true, owner: true },
     });
-    if (
-      !room ||
-      !canViewRoom(room, viewer, await this.hasAppointment(viewer, room))
-    ) {
+    if (!room || !canViewRoom(room, viewer, await this.hasAppointment(viewer, room))) {
       throw new NotFoundException(ROOM_NOT_FOUND);
     }
 
@@ -135,13 +134,15 @@ export class RoomSearchService {
     };
   }
 
-  // Nơi duy nhất xác định "tenant có lịch hẹn với phòng". Bảng lịch hẹn chưa
-  // có (ticket sau) nên tạm luôn false; khi có thì nối truy vấn thật ở đây.
-  private async hasAppointment(
-    _viewer: User | null,
-    _room: Room,
-  ): Promise<boolean> {
-    return false;
+  // Nơi duy nhất xác định "tenant có lịch hẹn (bất kỳ trạng thái) với phòng".
+  // Chỉ truy vấn khi kết quả có thể đổi quyết định: phòng chưa xoá, không công
+  // khai và người xem là tenant — tránh thêm một lần gọi DB cho mỗi lượt xem
+  // phòng công khai.
+  private async hasAppointment(viewer: User | null, room: Room): Promise<boolean> {
+    if (viewer?.role !== 'tenant' || room.deletedAt || isPubliclyVisible(room)) {
+      return false;
+    }
+    return this.appointments.tenantHasAppointment(viewer.id, room.id);
   }
 
   // Ảnh đại diện = ảnh có position nhỏ nhất của mỗi phòng.

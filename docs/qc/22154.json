@@ -1,0 +1,161 @@
+{
+  "ticket": 22154,
+  "title": "Web thuê nhà — Hẹn xem phòng",
+  "url": "http://redmine-ureru.jv-it.com.vn/issues/22154",
+  "branch": "feature_22154",
+  "environment": "Chrome máy tính 1280px và điện thoại 390px, trên trang test (sau khi gộp vào develop); dữ liệu tạo bằng npm run seed:locations và npm run seed:demo",
+  "accounts": [
+    "nguoithue1@example.com — vai người thuê",
+    "nguoithue2@example.com — vai người thuê, chưa có lịch hẹn nào",
+    "chutro1@example.com — vai chủ trọ, sở hữu các phòng mẫu \"[Mẫu] ...\"",
+    "chutro2@example.com — vai chủ trọ khác, không sở hữu phòng của chutro1"
+  ],
+  "requirements": [
+    { "id": "XK-1", "text": "Người thuê đăng nhập, ở trang phòng còn trống chọn ngày (hôm nay tới 60 ngày sau), giờ (7:00–21:00, cách 30 phút, không chọn được giờ đã qua), số điện thoại, lời nhắn rồi gửi. Gửi xong thấy \"Đã gửi đề xuất, theo dõi ở Lịch hẹn của tôi\"" },
+    { "id": "XK-2", "text": "Đã có lịch đang mở với phòng đó thì gửi thêm sẽ thấy \"Bạn đã có lịch hẹn đang mở với phòng này\"" },
+    { "id": "XK-3", "text": "\"Lịch hẹn của tôi\" xếp mới nhất trước, có nhãn trạng thái (lịch bị từ chối thì kèm lý do). Người thuê huỷ được lịch, đồng ý hoặc từ chối giờ mới chủ trọ đề xuất" },
+    { "id": "XK-4", "text": "\"Lịch hẹn\" của chủ trọ có 3 tab: Chờ xử lý / Đã đồng ý / Đã đóng. Chủ trọ bấm được Đồng ý / Từ chối (lý do tuỳ chọn) / Đề xuất giờ khác. Lịch quá hạn chỉ còn nút Từ chối" },
+    { "id": "XK-5", "text": "Lịch trùng giờ với một lịch đã đồng ý thì có cảnh báo \"⚠️ Trùng giờ với một lịch bạn đã đồng ý\"; menu chủ trọ hiện số lịch đang chờ" },
+    { "id": "XK-6", "text": "Số điện thoại chủ trọ chỉ hiện cho người thuê sau khi chủ trọ đồng ý. Chủ trọ chỉ thấy lịch của phòng mình" },
+    { "id": "XK-7", "text": "Chủ trọ xoá phòng thì lịch đang mở của phòng đó bị huỷ, lý do \"Phòng không còn hiển thị\"" }
+  ],
+  "cases": [
+    {
+      "id": "TC-22154-01", "req": ["XK-1"], "type": "Luồng chính", "priority": "Cao",
+      "precondition": "Đăng nhập nguoithue2.",
+      "steps": ["Mở trang Tìm phòng, bấm một phòng \"[Mẫu] ...\" còn trống", "Ở khung \"Hẹn xem phòng\" chọn ngày mai, giờ 09:30", "Kiểm tra ô số điện thoại đã điền sẵn, nhập lời nhắn \"Mình muốn xem buổi sáng\"", "Bấm gửi"],
+      "expected": "Hiện \"Đã gửi đề xuất, theo dõi ở Lịch hẹn của tôi\" kèm link; mở \"Lịch hẹn của tôi\" thấy lịch mới ở đầu, nhãn \"Chờ chủ trọ\", giờ 09:30 ngày mai.",
+      "auto": "frontend/src/components/BookingForm.test.tsx"
+    },
+    {
+      "id": "TC-22154-02", "req": ["XK-1"], "type": "Ngày giờ", "priority": "Cao",
+      "precondition": "Đăng nhập nguoithue2, mở trang một phòng mẫu còn trống.",
+      "steps": ["Chọn ngày hôm nay, mở danh sách giờ", "Chọn ngày mai, mở danh sách giờ", "Mở ô chọn ngày, xem ngày xa nhất chọn được"],
+      "expected": "Hôm nay không có các giờ đã qua; ngày mai có đủ 07:00, 07:30 … 21:00 (không có 06:30, 21:30, không có giờ lẻ như 09:15); ngày xa nhất là 60 ngày sau hôm nay.",
+      "auto": "frontend/src/components/BookingForm.test.tsx"
+    },
+    {
+      "id": "TC-22154-03", "req": ["XK-1"], "type": "Để trống", "priority": "Trung bình",
+      "precondition": "Đăng nhập nguoithue2, mở trang một phòng mẫu còn trống.",
+      "steps": ["Xoá trắng ô số điện thoại", "Bấm gửi"],
+      "expected": "Không gửi được, hiện thông báo yêu cầu nhập số điện thoại.",
+      "auto": "frontend/src/components/BookingForm.test.tsx"
+    },
+    {
+      "id": "TC-22154-04", "req": ["XK-2"], "type": "Trùng lặp", "priority": "Cao",
+      "precondition": "Làm TC-22154-01 trước (nguoithue2 đã có lịch đang chờ với phòng đó).",
+      "steps": ["Mở lại trang phòng đó", "Chọn ngày mai 10:00, bấm gửi"],
+      "expected": "Hiện \"Bạn đã có lịch hẹn đang mở với phòng này\"; \"Lịch hẹn của tôi\" vẫn chỉ có một lịch với phòng đó.",
+      "auto": "backend/test/appointments.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22154-05", "req": ["XK-1"], "type": "Quyền", "priority": "Trung bình",
+      "steps": ["Đăng nhập chutro1, mở trang một phòng mẫu của mình", "Đăng nhập chutro2, mở cùng phòng đó"],
+      "expected": "Cả hai lần đều không có khung \"Hẹn xem phòng\" (chủ trọ không đặt lịch).",
+      "auto": "frontend/src/pages/RoomDetailPage.test.tsx"
+    },
+    {
+      "id": "TC-22154-06", "req": ["XK-3"], "type": "Luồng chính", "priority": "Cao",
+      "precondition": "Đăng nhập nguoithue1.",
+      "steps": ["Bấm \"Lịch hẹn của tôi\" trên menu", "Xem nhãn trạng thái từng lịch"],
+      "expected": "Lịch xếp mới nhất trước; có các nhãn \"Chờ chủ trọ\", \"Đã đồng ý\", \"Đã từ chối\" (kèm lý do), \"Chủ trọ đề xuất giờ khác\", \"Đã huỷ\", \"Quá hạn\" đúng với dữ liệu mẫu.",
+      "auto": "frontend/src/pages/MyAppointmentsPage.test.tsx"
+    },
+    {
+      "id": "TC-22154-07", "req": ["XK-3"], "type": "Trạng thái", "priority": "Cao",
+      "precondition": "Đăng nhập nguoithue1, mở \"Lịch hẹn của tôi\".",
+      "steps": ["Ở một lịch \"Chờ chủ trọ\", bấm \"Huỷ lịch\"", "Bấm xác nhận"],
+      "expected": "Lịch đổi thành \"Đã huỷ\", không còn nút Huỷ lịch.",
+      "auto": "backend/test/appointments.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22154-08", "req": ["XK-3"], "type": "Trạng thái", "priority": "Cao",
+      "precondition": "Đăng nhập nguoithue1; có lịch \"Chủ trọ đề xuất giờ khác\" trong dữ liệu mẫu.",
+      "steps": ["Ở lịch đó bấm \"Đồng ý giờ mới\""],
+      "expected": "Lịch đổi thành \"Đã đồng ý\", giờ hẹn là giờ chủ trọ đề xuất; hiện số điện thoại chủ trọ \"📞 ...\".",
+      "auto": "backend/test/appointments.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22154-09", "req": ["XK-3"], "type": "Trạng thái", "priority": "Trung bình",
+      "precondition": "chutro1 đề xuất giờ khác cho một lịch của nguoithue1 (làm theo TC-22154-12). Đăng nhập nguoithue1.",
+      "steps": ["Ở lịch \"Chủ trọ đề xuất giờ khác\" bấm \"Từ chối\""],
+      "expected": "Lịch đổi thành \"Đã huỷ\".",
+      "auto": "backend/test/appointments.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22154-10", "req": ["XK-4"], "type": "Luồng chính", "priority": "Cao",
+      "precondition": "Đăng nhập chutro1.",
+      "steps": ["Bấm \"Lịch hẹn\" trên menu", "Lần lượt bấm 3 tab Chờ xử lý / Đã đồng ý / Đã đóng"],
+      "expected": "Tab Chờ xử lý có lịch chờ và lịch đã đề xuất giờ khác; Đã đồng ý có lịch đã đồng ý; Đã đóng có lịch đã từ chối và đã huỷ. Mỗi lịch có ảnh, tên phòng, tên và số điện thoại người thuê, giờ, lời nhắn.",
+      "auto": "frontend/src/pages/LandlordAppointmentsPage.test.tsx"
+    },
+    {
+      "id": "TC-22154-11", "req": ["XK-4", "XK-6"], "type": "Luồng chính", "priority": "Cao",
+      "precondition": "Làm TC-22154-01 trước. Đăng nhập chutro1.",
+      "steps": ["Tab Chờ xử lý, ở lịch của nguoithue2 bấm \"Đồng ý\"", "Đăng nhập nguoithue2, mở \"Lịch hẹn của tôi\""],
+      "expected": "Bên chủ trọ lịch chuyển sang tab Đã đồng ý. Bên người thuê lịch có nhãn \"Đã đồng ý\" và hiện số điện thoại chủ trọ \"📞 ...\".",
+      "auto": "backend/test/appointments.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22154-12", "req": ["XK-4"], "type": "Luồng chính", "priority": "Trung bình",
+      "precondition": "Đăng nhập chutro1, tab Chờ xử lý có một lịch chờ.",
+      "steps": ["Bấm \"Đề xuất giờ khác\"", "Chọn ngày mai 15:00, xác nhận"],
+      "expected": "Lịch hiện trạng thái \"Chủ trọ đề xuất giờ khác\" với giờ mới 15:00; người thuê thấy nút \"Đồng ý giờ mới\" và \"Từ chối\".",
+      "auto": "frontend/src/pages/LandlordAppointmentsPage.test.tsx"
+    },
+    {
+      "id": "TC-22154-13", "req": ["XK-4", "XK-3"], "type": "Luồng chính", "priority": "Trung bình",
+      "precondition": "Đăng nhập chutro1, tab Chờ xử lý có một lịch chờ của nguoithue1.",
+      "steps": ["Bấm \"Từ chối\", nhập lý do \"Phòng đã có người cọc\", xác nhận", "Đăng nhập nguoithue1, mở \"Lịch hẹn của tôi\""],
+      "expected": "Bên chủ trọ lịch chuyển sang tab Đã đóng. Bên người thuê lịch có nhãn \"Đã từ chối\" và lý do \"Phòng đã có người cọc\".",
+      "auto": "backend/test/appointments.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22154-14", "req": ["XK-4"], "type": "Ngày giờ", "priority": "Cao",
+      "precondition": "Đăng nhập chutro1; dữ liệu mẫu có một lịch chờ với giờ hẹn đã qua.",
+      "steps": ["Tab Chờ xử lý, tìm lịch có nhãn \"Quá hạn\""],
+      "expected": "Lịch quá hạn chỉ có nút \"Từ chối\", không có \"Đồng ý\" và \"Đề xuất giờ khác\".",
+      "auto": "frontend/src/pages/LandlordAppointmentsPage.test.tsx"
+    },
+    {
+      "id": "TC-22154-15", "req": ["XK-5"], "type": "Trùng lặp", "priority": "Trung bình",
+      "precondition": "Đăng nhập chutro1; dữ liệu mẫu có một lịch đã đồng ý và một lịch chờ cùng giờ ở phòng khác.",
+      "steps": ["Tab Chờ xử lý, xem lịch chờ cùng giờ", "Bấm \"Đồng ý\" lịch đó"],
+      "expected": "Trước khi bấm có dòng \"⚠️ Trùng giờ với một lịch bạn đã đồng ý\"; sau khi đồng ý có thông báo nhắc trùng giờ.",
+      "auto": "backend/test/appointments.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22154-16", "req": ["XK-5"], "type": "Luồng chính", "priority": "Trung bình",
+      "precondition": "Đăng nhập chutro1.",
+      "steps": ["Xem số cạnh chữ \"Lịch hẹn\" trên menu", "Đồng ý một lịch chờ (không quá hạn) rồi xem lại số trên menu"],
+      "expected": "Số trên menu bằng số lịch chờ chưa quá hạn; sau khi đồng ý số giảm đi 1.",
+      "auto": "frontend/src/components/Header.test.tsx"
+    },
+    {
+      "id": "TC-22154-17", "req": ["XK-6"], "type": "Quyền", "priority": "Cao",
+      "precondition": "Đăng nhập nguoithue1.",
+      "steps": ["Mở \"Lịch hẹn của tôi\", xem các lịch \"Chờ chủ trọ\", \"Đã từ chối\", \"Đã huỷ\""],
+      "expected": "Không lịch nào trong số đó hiện số điện thoại chủ trọ; chỉ lịch \"Đã đồng ý\" mới có \"📞 ...\".",
+      "auto": "backend/test/appointments.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22154-18", "req": ["XK-6"], "type": "Quyền", "priority": "Cao",
+      "steps": ["Đăng nhập chutro2, mở \"Lịch hẹn\" cả 3 tab"],
+      "expected": "Không thấy lịch nào của các phòng \"[Mẫu] ...\" thuộc chutro1.",
+      "auto": "backend/test/appointments.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22154-19", "req": ["XK-7"], "type": "Trạng thái", "priority": "Cao",
+      "precondition": "nguoithue2 có lịch \"Chờ chủ trọ\" với một phòng mẫu của chutro1 (làm TC-22154-01, chọn phòng đó).",
+      "steps": ["Đăng nhập chutro1, ở \"Phòng của tôi\" bấm \"Xoá\" phòng đó, xác nhận", "Đăng nhập nguoithue2, mở \"Lịch hẹn của tôi\""],
+      "expected": "Lịch với phòng đó có nhãn \"Đã huỷ\" và lý do \"Phòng không còn hiển thị\".",
+      "auto": "backend/test/appointments.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22154-20", "req": ["XK-3", "XK-4"], "type": "Giao diện", "priority": "Thấp",
+      "steps": ["Mở \"Lịch hẹn của tôi\" (nguoithue1) và \"Lịch hẹn\" (chutro1) ở độ rộng 390px"],
+      "expected": "Không tràn ngang; các nút và nhãn trạng thái hiện gọn trong màn hình.",
+      "auto": false
+    }
+  ]
+}

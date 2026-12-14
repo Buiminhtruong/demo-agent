@@ -5,6 +5,10 @@ import {
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, IsNull, Repository } from 'typeorm';
+import {
+  AppointmentLifecycleService,
+  ROOM_NOT_VISIBLE_REASON,
+} from '../appointments/appointment-lifecycle.service';
 import { District } from '../locations/district.entity';
 import { Province } from '../locations/province.entity';
 import {
@@ -60,6 +64,7 @@ export class MyRoomsService {
     private readonly districts: Repository<District>,
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly storage: PhotoStorageService,
+    private readonly appointments: AppointmentLifecycleService,
   ) {}
 
   async list(ownerId: number): Promise<MyRoomDto[]> {
@@ -68,10 +73,12 @@ export class MyRoomsService {
       relations: RELATIONS,
       order: { createdAt: 'DESC', id: 'DESC' },
     });
-    // Task 10 nối số lịch hẹn đang chờ thật.
+    const pending = await this.appointments.pendingCountsByRoom(
+      rooms.map((r) => r.id),
+    );
     return rooms.map((room) => ({
       ...toRoomDto(room),
-      pendingAppointmentCount: 0,
+      pendingAppointmentCount: pending.get(room.id) ?? 0,
     }));
   }
 
@@ -138,13 +145,22 @@ export class MyRoomsService {
     return this.get(ownerId, roomId);
   }
 
-  // Xoá mềm phòng của chủ trọ. Task 10 mở rộng: huỷ các lịch hẹn đang mở.
+  // Xoá mềm phòng của chủ trọ + huỷ các lịch hẹn đang mở, cùng một transaction.
   async softDelete(ownerId: number, roomId: number): Promise<void> {
-    const result = await this.rooms.update(
-      { id: roomId, ownerId, deletedAt: IsNull() },
-      { deletedAt: new Date() },
-    );
-    if (!result.affected) throw new NotFoundException(ROOM_NOT_FOUND);
+    await this.dataSource.transaction(async (manager) => {
+      const result = await manager
+        .getRepository(Room)
+        .update(
+          { id: roomId, ownerId, deletedAt: IsNull() },
+          { deletedAt: new Date() },
+        );
+      if (!result.affected) throw new NotFoundException(ROOM_NOT_FOUND);
+      await this.appointments.cancelOpenAppointmentsForRoom(
+        roomId,
+        ROOM_NOT_VISIBLE_REASON,
+        manager,
+      );
+    });
   }
 
   // Thêm ảnh (tất cả hoặc không): kiểm loại + tổng số trước, ghi file, rồi
