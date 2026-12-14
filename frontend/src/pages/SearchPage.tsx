@@ -145,7 +145,7 @@ export default function SearchPage() {
         <div className="field search-q">
           <label htmlFor="sp-q">Từ khoá</label>
           <div className="search-q-row">
-            <input id="sp-q" value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="Vd: gác lửng, gần trường" />
+            <input id="sp-q" maxLength={100} value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="Vd: gác lửng, gần trường" />
             <button className="btn" type="submit">
               Tìm
             </button>
@@ -215,7 +215,15 @@ export default function SearchPage() {
           {error}
         </div>
       )}
-      {!loading && !error && result && result.items.length === 0 && <p className="empty-note">Chưa có phòng phù hợp</p>}
+      {!loading && !error && result && result.items.length === 0 && result.total === 0 && <p className="empty-note">Chưa có phòng phù hợp</p>}
+      {!loading && !error && result && result.items.length === 0 && result.total > 0 && (
+        <p className="empty-note">
+          Trang này không còn phòng nào.{' '}
+          <button type="button" className="btn ghost sm" onClick={() => update({ page: '' })}>
+            Về trang 1
+          </button>
+        </p>
+      )}
       {!loading && !error && result && result.items.length > 0 && (
         <>
           <p className="note">{result.total} phòng</p>

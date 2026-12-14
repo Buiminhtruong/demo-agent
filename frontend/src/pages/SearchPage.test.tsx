@@ -230,6 +230,24 @@ describe('SearchPage', () => {
     expect(last(roomCalls()).searchParams.get('priceMin')).toBe('6000001');
   });
 
+  it('trang vượt quá trang cuối (total > 0, không có phòng): không báo "Chưa có phòng phù hợp", có nút về trang 1 giữ bộ lọc', async () => {
+    const { roomCalls, url } = setup((q) => (q.get('page') ? ok([], 14, 9) : ok([card()], 14)), '/?gia=2-4&page=9');
+    const back = await screen.findByRole('button', { name: 'Về trang 1' });
+    expect(screen.queryByText('Chưa có phòng phù hợp')).not.toBeInTheDocument();
+    fireEvent.click(back);
+    expect(await screen.findByText('Phòng gác lửng')).toBeInTheDocument();
+    expect(last(roomCalls()).searchParams.has('page')).toBe(false);
+    expect(last(roomCalls()).searchParams.get('priceMin')).toBe('2000000');
+    expect(url()).not.toContain('page=');
+    expect(url()).toContain('gia=2-4');
+  });
+
+  it('ô từ khoá giới hạn 100 ký tự', async () => {
+    setup(() => ok([card()]));
+    await screen.findByText('Phòng gác lửng');
+    expect(screen.getByLabelText('Từ khoá')).toHaveAttribute('maxlength', '100');
+  });
+
   it('một trang kết quả: không hiện nút phân trang', async () => {
     setup(() => ok([card()], 1));
     await screen.findByText('Phòng gác lửng');

@@ -90,7 +90,7 @@ function RoomDetailView({ id }: { id: string }) {
             Chủ trọ: {room.ownerName} · Số điện thoại hiện sau khi chủ trọ đồng ý lịch hẹn
           </p>
 
-          {!authLoading && (!user || (user.role === 'tenant' && room.canBook)) && (
+          {!authLoading && ((!user && room.status === 'available') || (user?.role === 'tenant' && room.canBook)) && (
             <div className="box booking-box">
               <h2>Hẹn xem phòng</h2>
               {!user && (

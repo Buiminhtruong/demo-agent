@@ -5,7 +5,7 @@ import { formatPrice } from '../rooms';
 export default function RoomCard({ room }: { room: RoomCardDto }) {
   return (
     <li className="search-card">
-      <Link to={`/phong/${room.id}`} aria-label={room.title}>
+      <Link to={`/phong/${room.id}`}>
         {room.coverUrl ? (
           <img className="search-thumb" src={room.coverUrl} alt="" loading="lazy" />
         ) : (

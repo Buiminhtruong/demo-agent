@@ -87,7 +87,14 @@ describe('RoomDetailPage', () => {
     expect(screen.getByRole('button', { name: 'Xem ảnh 1' })).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('chỉ có 1 ảnh: không hiện dãy ảnh nhỏ; không có ảnh: hiện khung trống', async () => {
+  it('khách xem phòng đã cho thuê: không có khung "Hẹn xem phòng" và không có nút đăng nhập', async () => {
+    setup({ room: { status: 200, body: detail({ status: 'rented' }) } });
+    await screen.findByText('Đã cho thuê');
+    expect(screen.queryByRole('link', { name: 'Đăng nhập để hẹn xem' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Hẹn xem phòng' })).not.toBeInTheDocument();
+  });
+
+  it('chỉ có 1 ảnh: không hiện dãy ảnh nhỏ', async () => {
     setup({ room: { status: 200, body: detail({ photos: [{ id: 1, url: '/uploads/a.jpg' }] }) } });
     await screen.findByRole('heading', { level: 1 });
     expect(screen.queryByRole('button', { name: /Xem ảnh/ })).not.toBeInTheDocument();

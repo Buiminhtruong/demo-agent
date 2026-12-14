@@ -18,7 +18,7 @@
       "id": "TC-22153-01", "req": ["XK-1"], "type": "Luồng chính", "priority": "Cao",
       "precondition": "Đăng ký một tài khoản chủ trọ, đăng 2 phòng ở Thành phố Hồ Chí Minh, mỗi phòng có ít nhất 1 ảnh (màn Phòng của tôi). Đăng xuất.",
       "steps": ["Mở trang chủ khi chưa đăng nhập", "Xem danh sách phòng"],
-      "expected": "Thấy 2 phòng vừa đăng; mỗi phòng có ảnh đại diện, tiêu đề, giá dạng 3.000.000 đ, diện tích m², quận và tỉnh.",
+      "expected": "Thấy 2 phòng vừa đăng; mỗi phòng có ảnh đại diện, tiêu đề, giá dạng 3.000.000 đ/tháng, diện tích m², quận và tỉnh.",
       "auto": "frontend/src/pages/SearchPage.test.tsx"
     },
     {
