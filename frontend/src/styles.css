@@ -81,9 +81,11 @@ a.btn { text-decoration: none; }
 /* Trang khách sạn (#22220) */
 .ph { background: linear-gradient(135deg, #cbd5e1, #e2e8f0); display: flex; align-items: center; justify-content: center; color: #64748b; font-size: 13px; }
 .hotel { padding-bottom: 32px; }
-.hotel-hero { position: relative; height: 360px; }
-.hotel-hero .ph { height: 100%; font-size: 15px; align-items: flex-start; padding-top: 24px; }
-.hotel-hero-text { position: absolute; left: 0; right: 0; bottom: 0; padding: 28px 32px; background: linear-gradient(transparent, rgba(15, 23, 42, .75)); color: #fff; }
+/* Ảnh và chữ chồng lên nhau trong cùng một ô lưới: khung cao tối thiểu 360px, chữ dài thì khung tự cao thêm. */
+.hotel-hero { display: grid; min-height: 360px; }
+.hotel-hero > * { grid-area: 1 / 1; }
+.hotel-hero .ph { font-size: 15px; align-items: flex-start; padding-top: 24px; }
+.hotel-hero-text { align-self: end; padding: 64px 32px 28px; background: linear-gradient(transparent, rgba(15, 23, 42, .75)); color: #fff; }
 .hotel-hero-text h1 { margin: 0 0 6px; font-size: 34px; }
 .hotel-hero-text p { margin: 0 0 14px; font-size: 16px; }
 .hotel-section { padding: 32px 20px 0; }
@@ -116,8 +118,8 @@ a.btn { text-decoration: none; }
   .hotel-intro, .hotel-contact { grid-template-columns: 1fr; }
   .hotel-amenities, .hotel-gallery { grid-template-columns: repeat(2, 1fr); }
   .hotel-rooms { grid-template-columns: 1fr; }
-  .hotel-hero { height: 300px; }
-  .hotel-hero-text { padding: 20px; }
+  .hotel-hero { min-height: 300px; }
+  .hotel-hero-text { padding: 56px 20px 20px; }
   .hotel-hero-text h1 { font-size: 26px; }
   .hotel-section { padding: 24px 16px 0; }
 }
