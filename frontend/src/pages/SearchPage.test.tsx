@@ -206,6 +206,12 @@ describe('SearchPage', () => {
     expect(Object.fromEntries(roomCalls()[0].searchParams.entries())).toEqual({});
   });
 
+  it.each(['99999999999', '2.5', '1e3'])('số trang %s trên URL (quá 9 chữ số / số lẻ) coi như trang 1', async (bad) => {
+    const { roomCalls } = setup(() => ok([card()]), `/?page=${bad}`);
+    await screen.findByText('Phòng gác lửng');
+    expect(roomCalls()[0].searchParams.get('page')).toBeNull();
+  });
+
   it('phân trang: 14 phòng → trang 1/2, bấm Sau sang trang 2, nút Trước tắt ở trang đầu', async () => {
     const { roomCalls, url } = setup((q) => {
       const page = Number(q.get('page') ?? 1);

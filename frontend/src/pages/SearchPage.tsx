@@ -48,8 +48,9 @@ export default function SearchPage() {
   const area = findRange(AREA_RANGES, params.get('dt'));
   const q = (params.get('q') ?? '').trim();
   const sort = SORTS.some((s) => s.key === params.get('sort')) ? (params.get('sort') as string) : 'newest';
-  const pageNum = Number(params.get('page'));
-  const page = Number.isInteger(pageNum) && pageNum > 1 ? pageNum : 1;
+  // Máy chủ nhận tối đa 9 chữ số; số trang lạ hoặc quá lớn coi như trang 1.
+  const pageRaw = params.get('page') ?? '';
+  const page = /^\d{1,9}$/.test(pageRaw) && Number(pageRaw) > 1 ? Number(pageRaw) : 1;
 
   const apiQuery = useMemo(() => {
     const p = new URLSearchParams();

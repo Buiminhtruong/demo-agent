@@ -65,6 +65,8 @@ export type RoomDetailDto = Omit<RoomDto, 'hiddenByOwner' | 'hiddenByAdmin'> & {
 function text(value: unknown, message: string): string | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== 'string') throw new BadRequestException(message);
+  // PostgreSQL không nhận ký tự rỗng (\u0000) trong chuỗi → báo 400 thay vì để truy vấn lỗi 500.
+  if (value.includes('\u0000')) throw new BadRequestException(message);
   const trimmed = value.trim();
   return trimmed === '' ? undefined : trimmed;
 }

@@ -301,6 +301,15 @@ describe('Tìm phòng + chi tiết phòng (e2e)', () => {
       }
     });
 
+    it('ký tự rỗng %00 trong từ khoá hoặc mã tỉnh → 400, không 500', async () => {
+      const res = await request(http).get('/api/rooms?q=a%00b');
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe('Từ khoá không hợp lệ');
+      const res2 = await request(http).get('/api/rooms?provinceCode=%00');
+      expect(res2.status).toBe(400);
+      expect(res2.body.message).toBe('Tỉnh/thành không hợp lệ');
+    });
+
     it('tham số lặp lại (mảng) → 400, không 500', async () => {
       const res = await request(http).get('/api/rooms?page=1&page=2');
       expect(res.status).toBe(400);

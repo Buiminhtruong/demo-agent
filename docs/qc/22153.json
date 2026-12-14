@@ -106,13 +106,20 @@
       "id": "TC-22153-14", "req": ["XK-6"], "type": "Trạng thái", "priority": "Trung bình",
       "precondition": "Một phòng đã đánh dấu \"Đã cho thuê\"; ghi lại địa chỉ trang chi tiết.",
       "steps": ["Đăng xuất, mở địa chỉ trang chi tiết phòng đó"],
-      "expected": "Trang chi tiết mở được, có nhãn \"Đã cho thuê\".",
+      "expected": "Trang chi tiết mở được, có nhãn \"Đã cho thuê\"; không có khung \"Hẹn xem phòng\" và không có nút \"Đăng nhập để hẹn xem\".",
       "auto": "frontend/src/pages/RoomDetailPage.test.tsx"
     },
     {
       "id": "TC-22153-15", "req": ["XK-6"], "type": "Nhập sai", "priority": "Thấp",
       "steps": ["Mở địa chỉ /phong/99999 và /phong/abc"],
       "expected": "Cả hai hiện \"Không tìm thấy phòng\".",
+      "auto": "backend/test/public-rooms.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22153-18", "req": ["XK-6"], "type": "Trạng thái", "priority": "Cao",
+      "precondition": "Chủ trọ có một phòng còn trống có ảnh; ghi lại địa chỉ trang chi tiết phòng đó. Chủ trọ bấm \"Xoá\" phòng đó và xác nhận.",
+      "steps": ["Đăng xuất, mở trang Tìm phòng", "Mở địa chỉ trang chi tiết đã ghi", "Đăng nhập lại đúng chủ trọ đó, mở lại địa chỉ đã ghi"],
+      "expected": "Phòng không có trong danh sách; trang chi tiết hiện \"Không tìm thấy phòng\" với cả khách lẫn chủ phòng.",
       "auto": "backend/test/public-rooms.e2e-spec.ts"
     },
     {
