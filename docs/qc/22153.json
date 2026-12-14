@@ -1,0 +1,138 @@
+{
+  "ticket": 22153,
+  "title": "Web thuê nhà — Tìm phòng + chi tiết phòng",
+  "url": "http://redmine-ureru.jv-it.com.vn/issues/22153",
+  "branch": "feature_22153",
+  "environment": "Chrome máy tính 1280px và điện thoại 390px; chạy local theo mục Môi trường test cho QC (PostgreSQL bằng docker compose, backend npm run start:dev, frontend npm run dev, npm run seed:locations)",
+  "requirements": [
+    { "id": "XK-1", "text": "Ai cũng mở được trang Tìm phòng, không cần đăng nhập. Trang chỉ hiện phòng còn trống, 12 phòng/trang, mỗi phòng có ảnh đại diện, giá, diện tích, quận và tỉnh" },
+    { "id": "XK-2", "text": "Lọc theo tỉnh/thành, quận/huyện, khoảng giá, diện tích, từ khoá thì chỉ còn phòng khớp. Không có phòng nào khớp thì hiện \"Chưa có phòng phù hợp\"" },
+    { "id": "XK-3", "text": "Sắp xếp được theo mới nhất, giá tăng, giá giảm, và chuyển trang được" },
+    { "id": "XK-4", "text": "Link trang tìm kiếm giữ nguyên bộ lọc: tải lại hay gửi link cho người khác vẫn ra đúng bộ lọc và kết quả" },
+    { "id": "XK-5", "text": "Trang chi tiết phòng có ảnh (bấm ảnh nhỏ thì đổi ảnh lớn), giá, diện tích, mô tả, tên chủ trọ. Không hiện số điện thoại" },
+    { "id": "XK-6", "text": "Phòng bị ẩn, đã xoá hoặc chủ trọ bị khoá thì không hiện khi tìm, mở link thì thấy \"Không tìm thấy phòng\". Phòng đã cho thuê không hiện khi tìm nhưng vẫn mở được trang chi tiết, có nhãn \"Đã cho thuê\"" },
+    { "id": "XK-7", "text": "Khách chưa đăng nhập vào trang chi tiết thì thấy nút \"Đăng nhập để hẹn xem\"" }
+  ],
+  "cases": [
+    {
+      "id": "TC-22153-01", "req": ["XK-1"], "type": "Luồng chính", "priority": "Cao",
+      "precondition": "Đăng ký một tài khoản chủ trọ, đăng 2 phòng ở Thành phố Hồ Chí Minh, mỗi phòng có ít nhất 1 ảnh (màn Phòng của tôi). Đăng xuất.",
+      "steps": ["Mở trang chủ khi chưa đăng nhập", "Xem danh sách phòng"],
+      "expected": "Thấy 2 phòng vừa đăng; mỗi phòng có ảnh đại diện, tiêu đề, giá dạng 3.000.000 đ/tháng, diện tích m², quận và tỉnh.",
+      "auto": "frontend/src/pages/SearchPage.test.tsx"
+    },
+    {
+      "id": "TC-22153-02", "req": ["XK-1"], "type": "Trạng thái", "priority": "Cao",
+      "precondition": "Làm TC-22153-01 trước. Đăng nhập chủ trọ, với phòng thứ nhất bấm \"Đánh dấu đã cho thuê\". Đăng xuất.",
+      "steps": ["Mở trang Tìm phòng"],
+      "expected": "Phòng đã cho thuê không có trong danh sách; phòng còn lại vẫn hiện.",
+      "auto": "backend/test/public-rooms.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22153-03", "req": ["XK-2"], "type": "Luồng chính", "priority": "Cao",
+      "precondition": "Có phòng ở 2 quận khác nhau của Thành phố Hồ Chí Minh, giá 1.500.000 đ và 3.000.000 đ.",
+      "steps": ["Mở trang Tìm phòng", "Chọn tỉnh Thành phố Hồ Chí Minh, chọn một quận", "Chọn giá \"2–4 triệu\""],
+      "expected": "Chỉ còn phòng thuộc quận đã chọn và có giá từ 2 đến 4 triệu.",
+      "auto": "backend/test/public-rooms.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22153-04", "req": ["XK-2"], "type": "Luồng chính", "priority": "Trung bình",
+      "precondition": "Có một phòng tiêu đề chứa chữ \"gác lửng\" và một phòng không có chữ đó.",
+      "steps": ["Mở trang Tìm phòng", "Gõ \"GÁC LỬNG\" vào ô từ khoá", "Bấm Tìm"],
+      "expected": "Chỉ còn phòng có chữ \"gác lửng\" (không phân biệt hoa thường).",
+      "auto": "backend/test/public-rooms.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22153-05", "req": ["XK-2"], "type": "Nhập sai", "priority": "Trung bình",
+      "precondition": "Có một phòng tiêu đề \"Giảm 50% tháng đầu\" và một phòng tiêu đề \"Phòng 500 nghìn\".",
+      "steps": ["Mở trang Tìm phòng", "Gõ \"50%\" vào ô từ khoá", "Nhấn Enter"],
+      "expected": "Chỉ còn phòng \"Giảm 50% tháng đầu\".",
+      "auto": "backend/test/public-rooms.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22153-06", "req": ["XK-2"], "type": "Để trống", "priority": "Trung bình",
+      "steps": ["Mở trang Tìm phòng", "Gõ từ khoá \"khongcophongnao\"", "Bấm Tìm"],
+      "expected": "Hiện \"Chưa có phòng phù hợp\".",
+      "auto": "frontend/src/pages/SearchPage.test.tsx"
+    },
+    {
+      "id": "TC-22153-07", "req": ["XK-3"], "type": "Luồng chính", "priority": "Trung bình",
+      "precondition": "Có 3 phòng giá 1.000.000 đ, 2.000.000 đ, 3.000.000 đ.",
+      "steps": ["Mở trang Tìm phòng", "Chọn sắp xếp \"Giá tăng dần\"", "Chọn sắp xếp \"Giá giảm dần\"", "Chọn sắp xếp \"Mới nhất\""],
+      "expected": "Giá tăng dần: 1 → 2 → 3 triệu; giá giảm dần: 3 → 2 → 1 triệu; mới nhất: phòng đăng sau cùng đứng đầu.",
+      "auto": "backend/test/public-rooms.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22153-08", "req": ["XK-3"], "type": "Nhiều dữ liệu", "priority": "Trung bình",
+      "precondition": "Có 14 phòng còn trống, có ảnh.",
+      "steps": ["Mở trang Tìm phòng", "Đếm số phòng trang 1", "Bấm sang trang 2"],
+      "expected": "Trang 1 có 12 phòng; trang 2 có 2 phòng còn lại, không trùng phòng ở trang 1.",
+      "auto": "backend/test/public-rooms.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22153-09", "req": ["XK-4"], "type": "Luồng chính", "priority": "Cao",
+      "steps": ["Mở trang Tìm phòng", "Chọn tỉnh, giá \"2–4 triệu\", sắp xếp \"Giá tăng dần\"", "Bấm F5 tải lại trang", "Copy địa chỉ trang, mở ở tab ẩn danh"],
+      "expected": "Sau khi tải lại và ở tab ẩn danh, bộ lọc vẫn chọn đúng tỉnh, giá, sắp xếp; danh sách phòng giống trước.",
+      "auto": "frontend/src/pages/SearchPage.test.tsx"
+    },
+    {
+      "id": "TC-22153-10", "req": ["XK-5"], "type": "Luồng chính", "priority": "Cao",
+      "precondition": "Có một phòng còn trống có 3 ảnh.",
+      "steps": ["Mở trang Tìm phòng", "Bấm vào phòng đó", "Bấm ảnh nhỏ thứ 2"],
+      "expected": "Trang chi tiết hiện ảnh lớn, giá, diện tích, mô tả, \"Chủ trọ: {tên chủ trọ}\"; bấm ảnh nhỏ thì ảnh lớn đổi theo.",
+      "auto": "frontend/src/pages/RoomDetailPage.test.tsx"
+    },
+    {
+      "id": "TC-22153-11", "req": ["XK-5"], "type": "Quyền", "priority": "Cao",
+      "steps": ["Mở trang chi tiết một phòng khi chưa đăng nhập", "Tìm số điện thoại chủ trọ trên trang"],
+      "expected": "Không thấy số điện thoại; có câu \"Số điện thoại hiện sau khi chủ trọ đồng ý lịch hẹn\".",
+      "auto": "backend/test/public-rooms.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22153-12", "req": ["XK-6"], "type": "Quyền", "priority": "Cao",
+      "precondition": "Chủ trọ có một phòng; ghi lại địa chỉ trang chi tiết phòng đó. Chủ trọ bấm \"Ẩn\" phòng đó.",
+      "steps": ["Đăng xuất, mở trang Tìm phòng", "Mở địa chỉ trang chi tiết đã ghi"],
+      "expected": "Phòng không có trong danh sách; trang chi tiết hiện \"Không tìm thấy phòng\".",
+      "auto": "backend/test/public-rooms.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22153-13", "req": ["XK-6"], "type": "Quyền", "priority": "Trung bình",
+      "precondition": "Chủ trọ đã ẩn một phòng như TC-22153-12.",
+      "steps": ["Đăng nhập đúng chủ trọ đó", "Mở địa chỉ trang chi tiết phòng đã ẩn"],
+      "expected": "Chủ phòng vẫn xem được trang chi tiết; không có khung hẹn xem.",
+      "auto": "backend/test/public-rooms.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22153-14", "req": ["XK-6"], "type": "Trạng thái", "priority": "Trung bình",
+      "precondition": "Một phòng đã đánh dấu \"Đã cho thuê\"; ghi lại địa chỉ trang chi tiết.",
+      "steps": ["Đăng xuất, mở địa chỉ trang chi tiết phòng đó"],
+      "expected": "Trang chi tiết mở được, có nhãn \"Đã cho thuê\"; không có khung \"Hẹn xem phòng\" và không có nút \"Đăng nhập để hẹn xem\".",
+      "auto": "frontend/src/pages/RoomDetailPage.test.tsx"
+    },
+    {
+      "id": "TC-22153-15", "req": ["XK-6"], "type": "Nhập sai", "priority": "Thấp",
+      "steps": ["Mở địa chỉ /phong/99999 và /phong/abc"],
+      "expected": "Cả hai hiện \"Không tìm thấy phòng\".",
+      "auto": "backend/test/public-rooms.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22153-18", "req": ["XK-6"], "type": "Trạng thái", "priority": "Cao",
+      "precondition": "Chủ trọ có một phòng còn trống có ảnh; ghi lại địa chỉ trang chi tiết phòng đó. Chủ trọ bấm \"Xoá\" phòng đó và xác nhận.",
+      "steps": ["Đăng xuất, mở trang Tìm phòng", "Mở địa chỉ trang chi tiết đã ghi", "Đăng nhập lại đúng chủ trọ đó, mở lại địa chỉ đã ghi"],
+      "expected": "Phòng không có trong danh sách; trang chi tiết hiện \"Không tìm thấy phòng\" với cả khách lẫn chủ phòng.",
+      "auto": "backend/test/public-rooms.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22153-16", "req": ["XK-7"], "type": "Quyền", "priority": "Cao",
+      "steps": ["Chưa đăng nhập, mở trang chi tiết một phòng còn trống", "Bấm \"Đăng nhập để hẹn xem\"", "Đăng nhập bằng một tài khoản người thuê"],
+      "expected": "Chuyển sang trang đăng nhập; đăng nhập xong quay lại đúng trang chi tiết phòng đó.",
+      "auto": "frontend/src/pages/RoomDetailPage.test.tsx"
+    },
+    {
+      "id": "TC-22153-17", "req": ["XK-1", "XK-5"], "type": "Giao diện", "priority": "Thấp",
+      "steps": ["Mở trang Tìm phòng và trang chi tiết phòng ở độ rộng 390px"],
+      "expected": "Không bị tràn ngang; bộ lọc, thẻ phòng và ảnh hiện gọn trong màn hình.",
+      "auto": false
+    }
+  ]
+}

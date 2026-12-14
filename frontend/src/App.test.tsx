@@ -22,10 +22,17 @@ describe('App', () => {
     expect(screen.getByRole('link', { name: /ThuêPhòng/ })).toBeInTheDocument();
   });
 
-  it('trang chủ "/" có lời chào và ghi chú trang tìm phòng', () => {
-    renderAt('/');
-    expect(screen.getByRole('heading', { name: 'Chào mừng đến ThuêPhòng' })).toBeInTheDocument();
-    expect(screen.getByText('Trang tìm phòng sẽ có ở bản tiếp theo')).toBeInTheDocument();
+  it.each(['/', '/tim-phong'])('%s hiện trang Tìm phòng', async (path) => {
+    renderAt(path);
+    expect(screen.getByRole('heading', { level: 1, name: 'Tìm phòng' })).toBeInTheDocument();
+    // Chờ API (giả lập trả 404) xong để không còn cập nhật state sau khi test kết thúc.
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+  });
+
+  it('/phong/:id hiện trang chi tiết phòng', async () => {
+    renderAt('/phong/9');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not Found');
+    expect(screen.getByRole('link', { name: '← Về trang tìm phòng' })).toBeInTheDocument();
   });
 
   it('/khach-san hiện trang giới thiệu khách sạn, không cần đăng nhập', () => {
@@ -35,7 +42,7 @@ describe('App', () => {
   });
 
   it('đường dẫn chưa có trang → "Trang này đang được xây dựng"', () => {
-    renderAt('/tim-phong');
+    renderAt('/khong-co-trang-nay');
     expect(screen.getByText('Trang này đang được xây dựng')).toBeInTheDocument();
   });
 
@@ -60,13 +67,13 @@ describe('App', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Nguyễn An/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Đăng xuất' }));
 
-    expect(await screen.findByRole('heading', { name: 'Chào mừng đến ThuêPhòng' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Tìm phòng' })).toBeInTheDocument();
     // Chờ thêm một nhịp để chắc không có chuyển hướng muộn sang trang đăng nhập.
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50));
     });
     expect(location).toBe('/');
-    expect(screen.getByRole('heading', { name: 'Chào mừng đến ThuêPhòng' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Tìm phòng' })).toBeInTheDocument();
     expect(localStorage.getItem('token')).toBeNull();
   });
 
