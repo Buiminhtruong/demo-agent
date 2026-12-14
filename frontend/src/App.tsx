@@ -6,6 +6,7 @@ import RegisterPage from './pages/RegisterPage';
 import ChangePasswordPage from './pages/ChangePasswordPage';
 import MyRoomsPage from './pages/MyRoomsPage';
 import { RoomFormRoute } from './pages/RoomFormPage';
+import HotelPage from './pages/HotelPage';
 
 // Trang chủ tạm: thay bằng trang thật ở ticket tìm phòng.
 function HomePlaceholder() {
@@ -37,6 +38,7 @@ export default function App() {
           <Route path="/" element={<HomePlaceholder />} />
           <Route path="/dang-nhap" element={<LoginPage />} />
           <Route path="/dang-ky" element={<RegisterPage />} />
+          <Route path="/khach-san" element={<HotelPage />} />
           <Route
             path="/doi-mat-khau"
             element={

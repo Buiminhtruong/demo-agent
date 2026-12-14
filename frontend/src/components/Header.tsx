@@ -25,6 +25,7 @@ export default function Header() {
         🏠 ThuêPhòng
       </Link>
       <nav>
+        <Link to="/khach-san">Khách sạn</Link>
         {!user && (
           <>
             <Link to="/tim-phong">Tìm phòng</Link>

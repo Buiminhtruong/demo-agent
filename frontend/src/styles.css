@@ -78,6 +78,50 @@ a.btn { text-decoration: none; }
 .photo-list img { width: 100%; height: 100px; object-fit: cover; border-radius: 6px; }
 .file-name { font-size: 13px; overflow-wrap: anywhere; }
 
+/* Trang khách sạn (#22220) */
+.ph { background: linear-gradient(135deg, #cbd5e1, #e2e8f0); display: flex; align-items: center; justify-content: center; color: #64748b; font-size: 13px; }
+.hotel { padding-bottom: 32px; }
+.hotel-hero { position: relative; height: 360px; }
+.hotel-hero .ph { height: 100%; font-size: 15px; align-items: flex-start; padding-top: 24px; }
+.hotel-hero-text { position: absolute; left: 0; right: 0; bottom: 0; padding: 28px 32px; background: linear-gradient(transparent, rgba(15, 23, 42, .75)); color: #fff; }
+.hotel-hero-text h1 { margin: 0 0 6px; font-size: 34px; }
+.hotel-hero-text p { margin: 0 0 14px; font-size: 16px; }
+.hotel-section { padding: 32px 20px 0; }
+.hotel-section h2 { font-size: 22px; margin: 0 0 14px; }
+.hotel-intro { display: grid; grid-template-columns: 1.4fr 1fr; gap: 24px; align-items: start; }
+.hotel-intro p { line-height: 1.6; margin: 0 0 10px; }
+.hotel-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.hotel-fact { background: var(--brand-50); border-radius: 10px; padding: 12px; font-size: 13px; color: var(--muted); }
+.hotel-fact b { display: block; font-size: 18px; color: var(--brand); }
+.hotel-amenities, .hotel-rooms { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.hotel-amenities { grid-template-columns: repeat(4, 1fr); }
+.hotel-amenities li { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px; font-size: 14px; }
+.hotel-amenities li span { display: block; font-size: 22px; margin-bottom: 4px; }
+.hotel-rooms { grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.hotel-rooms li { background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.hotel-rooms .ph { aspect-ratio: 4 / 3; }
+.hotel-room-body { padding: 12px 14px 16px; display: grid; gap: 6px; }
+.hotel-room-body p { margin: 0; }
+.hotel-room-name { font-weight: 700; }
+.hotel-rooms .price { font-size: 18px; }
+.hotel-gallery { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.hotel-gallery .ph { aspect-ratio: 1; border-radius: 8px; }
+.hotel-contact { display: grid; grid-template-columns: 1fr 1.2fr; gap: 24px; }
+.hotel-contact .box { font-size: 14px; }
+.hotel-contact .box p { margin: 0 0 8px; }
+.hotel-contact .btn { margin-top: 8px; }
+.hotel-map { min-height: 200px; border-radius: 12px; }
+
+@media (max-width: 720px) {
+  .hotel-intro, .hotel-contact { grid-template-columns: 1fr; }
+  .hotel-amenities, .hotel-gallery { grid-template-columns: repeat(2, 1fr); }
+  .hotel-rooms { grid-template-columns: 1fr; }
+  .hotel-hero { height: 300px; }
+  .hotel-hero-text { padding: 20px; }
+  .hotel-hero-text h1 { font-size: 26px; }
+  .hotel-section { padding: 24px 16px 0; }
+}
+
 @media (max-width: 640px) {
   .site-header { padding: 12px 16px; }
   .wrap { padding: 16px; }
