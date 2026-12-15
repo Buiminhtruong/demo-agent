@@ -134,7 +134,7 @@ export class RoomSearchService {
     };
   }
 
-  // Nơi duy nhất xác định "tenant có lịch hẹn (bất kỳ trạng thái) với phòng".
+  // Nơi duy nhất xác định "tenant đang có lịch hẹn mở với phòng" (spec mục 8).
   // Chỉ truy vấn khi kết quả có thể đổi quyết định: phòng chưa xoá, không công
   // khai và người xem là tenant — tránh thêm một lần gọi DB cho mỗi lượt xem
   // phòng công khai.
@@ -142,7 +142,7 @@ export class RoomSearchService {
     if (viewer?.role !== 'tenant' || room.deletedAt || isPubliclyVisible(room)) {
       return false;
     }
-    return this.appointments.tenantHasAppointment(viewer.id, room.id);
+    return this.appointments.tenantHasOpenAppointment(viewer.id, room.id);
   }
 
   // Ảnh đại diện = ảnh có position nhỏ nhất của mỗi phòng.

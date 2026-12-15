@@ -74,16 +74,17 @@ export const BLOCKED_WHEN_OVERDUE: Action[] = [
   'reschedule',
 ];
 
-// Quá hạn = giờ cần trả lời đã tới mà lịch vẫn chờ: pending theo giờ người thuê
-// đề xuất; rescheduled theo giờ chủ trọ đề xuất lại. Tính lúc đọc, không lưu.
+// Quá hạn = giờ cần trả lời đã QUA (effectiveAt < now) mà lịch vẫn chờ: pending
+// theo giờ người thuê đề xuất; rescheduled theo giờ chủ trọ đề xuất lại. Đúng
+// bằng bây giờ thì chưa quá hạn. Tính lúc đọc, không lưu. Bản SQL tương ứng cho
+// "pending chưa quá hạn": wherePendingNotOverdue (appointment-lifecycle.service).
 export function isOverdue(
   a: { status: AppointmentStatus; scheduledAt: Date; proposedAt: Date | null },
   now: Date,
 ): boolean {
-  if (a.status === 'pending') return a.scheduledAt.getTime() <= now.getTime();
-  if (a.status === 'rescheduled') {
-    const at = a.proposedAt ?? a.scheduledAt;
-    return at.getTime() <= now.getTime();
-  }
-  return false;
+  let effectiveAt: Date;
+  if (a.status === 'pending') effectiveAt = a.scheduledAt;
+  else if (a.status === 'rescheduled') effectiveAt = a.proposedAt ?? a.scheduledAt;
+  else return false;
+  return effectiveAt.getTime() < now.getTime();
 }

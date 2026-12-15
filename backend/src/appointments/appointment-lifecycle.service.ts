@@ -1,6 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource, EntityManager, In } from 'typeorm';
+import {
+  DataSource,
+  EntityManager,
+  In,
+  ObjectLiteral,
+  SelectQueryBuilder,
+} from 'typeorm';
 import { Clock } from '../common/clock';
 import { AppointmentEvent } from './appointment-event.entity';
 import {
@@ -13,6 +19,18 @@ import {
 import { Appointment } from './appointment.entity';
 
 export const ROOM_NOT_VISIBLE_REASON = 'Phòng không còn hiển thị';
+
+// "Pending chưa quá hạn" bằng SQL — nghịch của isOverdue cho pending:
+// effectiveAt (= scheduledAt) >= now. Dùng chung cho số đếm menu và Phòng của tôi.
+export function wherePendingNotOverdue<T extends ObjectLiteral>(
+  qb: SelectQueryBuilder<T>,
+  alias: string,
+  now: Date,
+): SelectQueryBuilder<T> {
+  return qb
+    .andWhere(`${alias}.status = :pendingStatus`, { pendingStatus: 'pending' })
+    .andWhere(`${alias}.scheduledAt >= :pendingNow`, { pendingNow: now });
+}
 
 // Phần lịch hẹn mà module khác (phòng, admin) cần dùng. Tách khỏi
 // AppointmentsService để RoomsModule import được mà không vòng phụ thuộc.
@@ -76,23 +94,28 @@ export class AppointmentLifecycleService {
     return this.cancelOpen({ tenantId }, reason, manager);
   }
 
-  // Người thuê có lịch hẹn (bất kỳ trạng thái) với phòng — để xem phòng bị ẩn.
-  async tenantHasAppointment(tenantId: number, roomId: number): Promise<boolean> {
+  // Người thuê ĐANG CÓ lịch hẹn mở (pending/rescheduled/accepted) với phòng —
+  // để xem phòng bị ẩn (spec mục 8). Lịch đã từ chối/huỷ không cho xem.
+  async tenantHasOpenAppointment(tenantId: number, roomId: number): Promise<boolean> {
     return this.dataSource
       .getRepository(Appointment)
-      .existsBy({ tenantId, roomId });
+      .existsBy({ tenantId, roomId, status: In(OPEN_STATUSES) });
   }
 
   // Số lịch đang chờ (pending, chưa quá hạn) theo từng phòng.
   async pendingCountsByRoom(roomIds: number[]): Promise<Map<number, number>> {
     if (roomIds.length === 0) return new Map();
-    const rows: { roomId: number; count: string }[] = await this.dataSource
+    const qb = this.dataSource
       .getRepository(Appointment)
       .createQueryBuilder('a')
       .select('a.roomId', 'roomId')
       .addSelect('COUNT(*)', 'count')
-      .where({ roomId: In(roomIds), status: 'pending' })
-      .andWhere('a.scheduledAt > :now', { now: this.clock.now() })
+      .where({ roomId: In(roomIds) });
+    const rows: { roomId: number; count: string }[] = await wherePendingNotOverdue(
+      qb,
+      'a',
+      this.clock.now(),
+    )
       .groupBy('a.roomId')
       .getRawMany();
     return new Map(rows.map((r) => [Number(r.roomId), Number(r.count)]));

@@ -12,7 +12,10 @@ import { RoomPhoto } from '../rooms/room-photo.entity';
 import { Room } from '../rooms/room.entity';
 import { isPubliclyVisible } from '../rooms/room-visibility';
 import { APPOINTMENT_NOT_FOUND } from './appointment-id.pipe';
-import { AppointmentLifecycleService } from './appointment-lifecycle.service';
+import {
+  AppointmentLifecycleService,
+  wherePendingNotOverdue,
+} from './appointment-lifecycle.service';
 import {
   Action,
   BLOCKED_WHEN_OVERDUE,
@@ -145,10 +148,11 @@ export class AppointmentsService {
   }
 
   async pendingCount(landlordId: number): Promise<{ count: number }> {
-    const count = await this.landlordQuery(this.dataSource.manager, landlordId)
-      .andWhere('a.status = :status', { status: 'pending' })
-      .andWhere('a.scheduledAt > :now', { now: this.clock.now() })
-      .getCount();
+    const count = await wherePendingNotOverdue(
+      this.landlordQuery(this.dataSource.manager, landlordId),
+      'a',
+      this.clock.now(),
+    ).getCount();
     return { count };
   }
 

@@ -80,10 +80,17 @@ describe('isOverdue', () => {
   const past = new Date('2026-11-22T02:30:00Z');
   const future = new Date('2026-11-22T03:30:00Z');
 
-  it('pending: quá hạn khi giờ hẹn đã qua hoặc đúng bây giờ', () => {
+  it('pending: quá hạn khi giờ hẹn đã qua (giờ hẹn < bây giờ)', () => {
     expect(isOverdue({ status: 'pending', scheduledAt: past, proposedAt: null }, now)).toBe(true);
-    expect(isOverdue({ status: 'pending', scheduledAt: now, proposedAt: null }, now)).toBe(true);
+    expect(
+      isOverdue({ status: 'pending', scheduledAt: new Date(now.getTime() - 1), proposedAt: null }, now),
+    ).toBe(true);
     expect(isOverdue({ status: 'pending', scheduledAt: future, proposedAt: null }, now)).toBe(false);
+  });
+
+  it('biên: giờ hẹn đúng bằng bây giờ → CHƯA quá hạn (pending và rescheduled)', () => {
+    expect(isOverdue({ status: 'pending', scheduledAt: now, proposedAt: null }, now)).toBe(false);
+    expect(isOverdue({ status: 'rescheduled', scheduledAt: past, proposedAt: now }, now)).toBe(false);
   });
 
   it('rescheduled: tính theo giờ chủ trọ đề xuất', () => {

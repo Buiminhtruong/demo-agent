@@ -620,8 +620,22 @@ describe('Lịch hẹn (e2e)', () => {
     it('lịch hợp lệ lúc đặt nhưng thời gian trôi qua giờ hẹn → quá hạn, không đồng ý được', async () => {
       const room = await seedRoom();
       const { body } = await book(validBody(room.id)).expect(201);
-      clock.current = new Date('2026-11-23T02:30:00Z'); // đúng giờ hẹn
+      clock.current = new Date('2026-11-23T02:30:01Z'); // qua giờ hẹn 1 giây
       expect((await landlordAction(body.id, 'accept')).body.message).toBe(OVERDUE_MESSAGE);
+    });
+
+    it('biên: đúng giờ hẹn (giờ hẹn = bây giờ) → chưa quá hạn, vẫn đồng ý được và vẫn được đếm', async () => {
+      const room = await seedRoom();
+      const { body } = await book(validBody(room.id)).expect(201);
+      clock.current = new Date('2026-11-23T02:30:00Z');
+      expect((await landlordList('pending').expect(200)).body[0].isOverdue).toBe(false);
+      expect((await pendingCount().expect(200)).body).toEqual({ count: 1 });
+      const myRooms = await request(http)
+        .get('/api/my/rooms')
+        .set('Authorization', `Bearer ${landlord.token}`)
+        .expect(200);
+      expect(myRooms.body[0].pendingAppointmentCount).toBe(1);
+      await landlordAction(body.id, 'accept').expect(200);
     });
 
     it('chủ trọ B xử lý lịch của chủ A → 404, lịch không đổi', async () => {
@@ -832,22 +846,54 @@ describe('Lịch hẹn (e2e)', () => {
       await request(http).get(`/api/rooms/${room.id}`).expect(404);
     });
 
-    it('phòng bị admin ẩn: người thuê có lịch (kể cả đã huỷ) vẫn xem được', async () => {
-      const room = await seedRoom({ hiddenByAdmin: true });
-      await seedAppointment({ roomId: room.id, tenantId: tenant.id, status: 'cancelled' });
-      await request(http)
-        .get(`/api/rooms/${room.id}`)
-        .set('Authorization', `Bearer ${tenant.token}`)
-        .expect(200);
-      await request(http)
-        .get(`/api/rooms/${room.id}`)
-        .set('Authorization', `Bearer ${tenant2.token}`)
-        .expect(404);
+    it.each(['pending', 'rescheduled', 'accepted'] as AppointmentStatus[])(
+      'phòng bị ẩn (chủ / admin): người thuê có lịch đang mở (%s) xem được',
+      async (status) => {
+        for (const hidden of [{ hiddenByOwner: true }, { hiddenByAdmin: true }]) {
+          const room = await seedRoom(hidden);
+          await seedAppointment({
+            roomId: room.id,
+            tenantId: tenant.id,
+            status,
+            proposedAt: status === 'rescheduled' ? new Date(SLOT2) : null,
+          });
+          await request(http)
+            .get(`/api/rooms/${room.id}`)
+            .set('Authorization', `Bearer ${tenant.token}`)
+            .expect(200);
+        }
+      },
+    );
+
+    it.each(['declined', 'cancelled'] as AppointmentStatus[])(
+      'phòng bị ẩn (chủ / admin): người thuê chỉ có lịch đã đóng (%s) → 404',
+      async (status) => {
+        for (const hidden of [{ hiddenByOwner: true }, { hiddenByAdmin: true }]) {
+          const room = await seedRoom(hidden);
+          await seedAppointment({ roomId: room.id, tenantId: tenant.id, status });
+          const res = await request(http)
+            .get(`/api/rooms/${room.id}`)
+            .set('Authorization', `Bearer ${tenant.token}`);
+          expect(res.status).toBe(404);
+          expect(res.body.message).toBe('Không tìm thấy phòng');
+        }
+      },
+    );
+
+    it('người thuê huỷ lịch xong → không còn xem được phòng đã bị ẩn', async () => {
+      const room = await seedRoom();
+      const { body } = await book(validBody(room.id)).expect(201);
+      await dataSource.getRepository(Room).update({ id: room.id }, { hiddenByOwner: true });
+      const view = () =>
+        request(http).get(`/api/rooms/${room.id}`).set('Authorization', `Bearer ${tenant.token}`);
+      expect((await view()).status).toBe(200);
+      await tenantAction(body.id, 'cancel').expect(200);
+      expect((await view()).status).toBe(404);
     });
 
     it('phòng đã xoá: kể cả người thuê có lịch → 404', async () => {
       const room = await seedRoom({ deletedAt: new Date('2026-11-01T00:00:00Z') });
-      await seedAppointment({ roomId: room.id, tenantId: tenant.id, status: 'cancelled' });
+      await seedAppointment({ roomId: room.id, tenantId: tenant.id, status: 'accepted' });
       await request(http)
         .get(`/api/rooms/${room.id}`)
         .set('Authorization', `Bearer ${tenant.token}`)
