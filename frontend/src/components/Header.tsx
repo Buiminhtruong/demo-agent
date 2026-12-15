@@ -1,11 +1,38 @@
-import { startTransition, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { startTransition, useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { PENDING_CHANGED, fetchPendingCount } from '../pendingCount';
 
 export default function Header() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(0);
+  const isLandlord = user?.role === 'landlord';
+
+  // Số lịch hẹn đang chờ của chủ trọ: tải khi đăng nhập, khi đổi trang, và khi trang Lịch hẹn báo có thay đổi.
+  useEffect(() => {
+    if (!isLandlord) {
+      setPending(0);
+      return;
+    }
+    let cancelled = false;
+    const load = () =>
+      fetchPendingCount()
+        .then((n) => {
+          if (!cancelled) setPending(n);
+        })
+        .catch(() => {
+          if (!cancelled) setPending(0);
+        });
+    load();
+    window.addEventListener(PENDING_CHANGED, load);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(PENDING_CHANGED, load);
+    };
+  }, [isLandlord, pathname]);
 
   function onLogout() {
     setOpen(false);
@@ -44,7 +71,14 @@ export default function Header() {
         {user?.role === 'landlord' && (
           <>
             <Link to="/chu-tro/phong">Phòng của tôi</Link>
-            <Link to="/chu-tro/lich-hen">Lịch hẹn</Link>
+            <Link to="/chu-tro/lich-hen">
+              Lịch hẹn
+              {pending > 0 && (
+                <span className="count-badge" aria-label={`${pending} lịch hẹn đang chờ`}>
+                  {pending}
+                </span>
+              )}
+            </Link>
           </>
         )}
         {user?.role === 'admin' && (

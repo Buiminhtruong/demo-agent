@@ -10,6 +10,7 @@ import HotelPage from './pages/HotelPage';
 import SearchPage from './pages/SearchPage';
 import RoomDetailPage from './pages/RoomDetailPage';
 import MyAppointmentsPage from './pages/MyAppointmentsPage';
+import LandlordAppointmentsPage from './pages/LandlordAppointmentsPage';
 
 // Trang tạm cho các đường dẫn chưa làm (link trên Header của ticket sau).
 function UnderConstruction() {
@@ -45,6 +46,14 @@ export default function App() {
             element={
               <RequireRole roles={['tenant']}>
                 <MyAppointmentsPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/chu-tro/lich-hen"
+            element={
+              <RequireRole roles={['landlord']}>
+                <LandlordAppointmentsPage />
               </RequireRole>
             }
           />

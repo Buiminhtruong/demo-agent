@@ -171,6 +171,13 @@ a.btn { text-decoration: none; }
 .st.re { background: #e0e7ff; color: #4338ca; }
 .st.late { background: #f3f4f6; color: var(--muted); }
 .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.appt-info .warnline { font-size: 12px; color: var(--warn); }
+.appt-panel { grid-column: 1 / -1; display: grid; gap: 8px; background: var(--brand-50); border-radius: 8px; padding: 10px 12px; }
+.appt-panel .acts { justify-content: flex-start; }
+.tabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+.tabs button { padding: 6px 12px; border-radius: 999px; border: 0; background: #f1f5f9; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; }
+.tabs button.on { background: var(--brand); color: #fff; }
+.count-badge { display: inline-block; background: var(--bad); color: #fff; border-radius: 999px; padding: 1px 7px; font-size: 12px; margin-left: 4px; }
 
 @media (max-width: 900px) {
   .filter-grid { grid-template-columns: repeat(2, 1fr); }

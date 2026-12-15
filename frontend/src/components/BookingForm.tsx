@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
-import { MAX_DAYS_AHEAD, addDays, slotsFor, toVnIso, todayVn } from '../appointments';
+import { MAX_DAYS_AHEAD, addDays, toVnIso, todayVn } from '../appointments';
 import { errorText } from '../rooms';
+import SlotPicker from './SlotPicker';
 
 export const DUPLICATE_OPEN_TEXT = 'Bạn đã có lịch hẹn đang mở với phòng này';
 const MESSAGE_MAX = 500;
@@ -18,13 +19,6 @@ export default function BookingForm({ roomId, defaultPhone }: { roomId: number; 
 
   const today = todayVn();
   const maxDate = addDays(today, MAX_DAYS_AHEAD);
-  const slots = date ? slotsFor(date) : [];
-
-  function onDateChange(value: string) {
-    setDate(value);
-    // Giờ đang chọn mà ngày mới không còn thì bỏ chọn.
-    if (!value || !slotsFor(value).includes(time)) setTime('');
-  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -62,23 +56,14 @@ export default function BookingForm({ roomId, defaultPhone }: { roomId: number; 
 
   return (
     <form className="form" onSubmit={onSubmit} noValidate>
-      <div className="row2">
-        <div className="field">
-          <label htmlFor="booking-date">Ngày</label>
-          <input id="booking-date" type="date" value={date} min={today} max={maxDate} onChange={(e) => onDateChange(e.target.value)} />
-        </div>
-        <div className="field">
-          <label htmlFor="booking-time">Giờ</label>
-          <select id="booking-time" value={time} onChange={(e) => setTime(e.target.value)}>
-            <option value="">{slots.length ? 'Chọn giờ' : 'Hết giờ hẹn hôm nay'}</option>
-            {slots.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
+      <SlotPicker
+        idPrefix="booking"
+        value={{ date, time }}
+        onChange={(v) => {
+          setDate(v.date);
+          setTime(v.time);
+        }}
+      />
       <div className="field">
         <label htmlFor="booking-phone">Số điện thoại của bạn</label>
         <input id="booking-phone" type="tel" inputMode="numeric" value={phone} onChange={(e) => setPhone(e.target.value)} />

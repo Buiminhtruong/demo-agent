@@ -104,6 +104,26 @@ export interface TenantAppointment {
   landlord: { fullName: string; phone?: string };
 }
 
+/** Lịch hẹn nhìn từ phía chủ trọ (GET /api/landlord/appointments). */
+export interface LandlordAppointment {
+  id: number;
+  room: AppointmentRoom;
+  tenant: { fullName: string; phone: string };
+  scheduledAt: string;
+  proposedAt: string | null;
+  message: string;
+  status: AppointmentStatus;
+  isOverdue: boolean;
+  overlapsAccepted: boolean;
+}
+
+export type LandlordTab = 'pending' | 'accepted' | 'closed';
+
+export interface AcceptAppointmentResult {
+  appointment: LandlordAppointment;
+  overlapWarning: boolean;
+}
+
 export interface RegisterInput {
   email: string;
   password: string;
