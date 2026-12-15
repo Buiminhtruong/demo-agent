@@ -83,6 +83,27 @@ export interface RoomDetail {
   canBook: boolean;
 }
 
+export type AppointmentStatus = 'pending' | 'accepted' | 'declined' | 'rescheduled' | 'cancelled';
+
+export interface AppointmentRoom {
+  id: number;
+  title: string;
+  coverUrl: string | null;
+}
+
+/** Lịch hẹn nhìn từ phía người thuê (GET /api/my/appointments). `landlord.phone` chỉ có khi accepted. */
+export interface TenantAppointment {
+  id: number;
+  room: AppointmentRoom;
+  scheduledAt: string;
+  proposedAt: string | null;
+  status: AppointmentStatus;
+  isOverdue: boolean;
+  declineReason: string | null;
+  cancelReason: string | null;
+  landlord: { fullName: string; phone?: string };
+}
+
 export interface RegisterInput {
   email: string;
   password: string;

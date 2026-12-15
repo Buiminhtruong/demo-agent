@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { RoomDetail } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
+import BookingForm from '../components/BookingForm';
 import { errorText, formatPrice } from '../rooms';
 
 // Key theo id: sang phòng khác thì dựng lại từ đầu, không giữ ảnh/dữ liệu của phòng trước.
@@ -100,7 +101,7 @@ function RoomDetailView({ id }: { id: string }) {
               )}
               {user && (
                 <div data-testid="booking-slot">
-                  <p className="note">Bạn có thể hẹn xem phòng này.</p>
+                  <BookingForm roomId={room.id} defaultPhone={user.phone} />
                 </div>
               )}
             </div>

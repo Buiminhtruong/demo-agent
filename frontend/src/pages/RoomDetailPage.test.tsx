@@ -5,6 +5,7 @@ import RoomDetailPage from './RoomDetailPage';
 import LoginPage from './LoginPage';
 import { Providers, admin, landlord, mockFetch, tenant } from '../test-utils';
 import type { PublicUser } from '../api/types';
+import { addDays, todayVn } from '../appointments';
 
 function detail(over: Record<string, unknown> = {}) {
   return {
@@ -31,9 +32,13 @@ function detail(over: Record<string, unknown> = {}) {
   };
 }
 
-function setup(opts: { user?: PublicUser; room?: { status: number; body: unknown } } = {}, path = '/phong/5') {
+function setup(
+  opts: { user?: PublicUser; room?: { status: number; body: unknown }; extra?: Parameters<typeof mockFetch>[0] } = {},
+  path = '/phong/5',
+) {
   localStorage.clear();
   const routes: Parameters<typeof mockFetch>[0] = {
+    ...opts.extra,
     [`GET ${path.startsWith('/phong/') ? '/api/rooms/' + path.split('/')[2] : '/api/rooms/5'}`]: opts.room ?? { status: 200, body: detail() },
   };
   if (opts.user) {
@@ -153,6 +158,19 @@ describe('RoomDetailPage', () => {
     expect(await screen.findByTestId('booking-slot')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Hẹn xem phòng' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Đăng nhập để hẹn xem' })).not.toBeInTheDocument();
+  });
+
+  it('người thuê đặt được: form hiện số điện thoại của tài khoản, gửi xong thấy thông báo kèm link Lịch hẹn của tôi', async () => {
+    const { fn } = setup({ user: tenant, room: { status: 200, body: detail({ canBook: true }) }, extra: { 'POST /api/appointments': { status: 201, body: { id: 1 } } } });
+    expect(await screen.findByLabelText('Số điện thoại của bạn')).toHaveValue('0901234567');
+    fireEvent.change(screen.getByLabelText('Ngày'), { target: { value: addDays(todayVn(), 1) } });
+    fireEvent.change(screen.getByLabelText('Giờ'), { target: { value: '09:30' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi đề xuất lịch' }));
+    expect(await screen.findByText(/Đã gửi đề xuất, theo dõi ở/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Lịch hẹn của tôi' })).toHaveAttribute('href', '/lich-hen');
+    const post = fn.mock.calls.find(([, init]) => init?.method === 'POST')!;
+    expect(JSON.parse(String(post[1]?.body))).toMatchObject({ roomId: 5, contactPhone: '0901234567' });
+    expect(JSON.parse(String(post[1]?.body)).scheduledAt).toMatch(/T09:30:00\+07:00$/);
   });
 
   it('người thuê không được đặt (canBook=false): không có form, không có nút đăng nhập', async () => {
