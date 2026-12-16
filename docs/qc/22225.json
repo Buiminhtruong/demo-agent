@@ -1,0 +1,80 @@
+{
+  "ticket": 22225,
+  "title": "Dữ liệu tổ chức và nhân viên",
+  "url": "http://redmine-ureru.jv-it.com.vn/issues/22225",
+  "branch": "feature_22225",
+  "environment": "Máy lập trình viên (Node.js 20.12+, Docker Desktop) chạy theo README; xem dữ liệu bằng Prisma Studio (npm run db:studio) trên Chrome. Trang test: chưa có link (#22234). Chưa có màn quản trị — người kiểm là lập trình viên/người duyệt kỹ thuật.",
+  "accounts": [
+    "T-HQ-01 — vai quản trị trụ sở, thuộc cơ sở 本社",
+    "T-AREA-01 — vai quản trị khu vực, thuộc văn phòng khu vực đầu tiên",
+    "T-FAC-01 — vai trưởng cơ sở, thuộc cơ sở F-TEST-01",
+    "T-STAFF-01 — vai nhân viên, thuộc cơ sở F-TEST-01, không có email"
+  ],
+  "requirements": [
+    { "id": "XK-1", "text": "Có dữ liệu mẫu ~230 cơ sở, ~4.000 nhân viên, đủ 4 vai trò." },
+    { "id": "XK-2", "text": "Một nhân viên thuộc đúng một cơ sở và một vai trò." },
+    { "id": "XK-3", "text": "Vai trò quản trị mà thiếu email thì không lưu được." }
+  ],
+  "cases": [
+    {
+      "id": "TC-22225-01", "req": ["XK-1"], "type": "Nhiều dữ liệu", "priority": "Cao",
+      "precondition": "Cơ sở dữ liệu đang chạy, đã tạo bảng theo README.",
+      "steps": ["Chạy lệnh tạo dữ liệu mẫu ghi trong README", "Xem dòng kết quả lệnh in ra", "Mở Prisma Studio, xem bảng Facility và User"],
+      "expected": "Lệnh báo 8 khu vực, 239 cơ sở (1 本社, 8 văn phòng khu vực, 230 cơ sở chăm sóc) và 4.000 nhân viên; bảng User có đủ 4 vai trò.",
+      "auto": "backend/test/seed.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22225-02", "req": ["XK-1"], "type": "Trùng lặp", "priority": "Trung bình",
+      "precondition": "Làm TC-22225-01 trước.",
+      "steps": ["Chạy lại lệnh tạo dữ liệu mẫu lần thứ hai"],
+      "expected": "Lệnh chạy xong không lỗi; số khu vực, cơ sở, nhân viên vẫn như lần đầu, không bị nhân đôi.",
+      "auto": "backend/test/seed.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22225-03", "req": ["XK-1"], "type": "Luồng chính", "priority": "Trung bình",
+      "precondition": "Làm TC-22225-01 trước.",
+      "steps": ["Trong Prisma Studio mở bảng User, tìm T-HQ-01, T-AREA-01, T-FAC-01, T-STAFF-01"],
+      "expected": "Có đủ 4 tài khoản test, đúng vai trò và đúng cơ sở như mục tài khoản; T-STAFF-01 không có email.",
+      "auto": "backend/test/seed.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22225-04", "req": ["XK-2"], "type": "Luồng chính", "priority": "Cao",
+      "precondition": "Làm TC-22225-01 trước.",
+      "steps": ["Trong Prisma Studio mở bảng User", "Lọc cột cơ sở (facility) đang trống"],
+      "expected": "Không có nhân viên nào thiếu cơ sở; mỗi nhân viên có đúng một vai trò.",
+      "auto": "backend/test/seed.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22225-05", "req": ["XK-2"], "type": "Để trống", "priority": "Cao",
+      "steps": ["Trong Prisma Studio, thêm một dòng User mới, nhập mã nhân viên, tên, vai trò staff nhưng để trống cơ sở", "Bấm lưu"],
+      "expected": "Không lưu được, Prisma Studio báo lỗi thiếu cơ sở.",
+      "auto": "backend/test/users.service.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22225-06", "req": ["XK-2"], "type": "Nhập sai", "priority": "Trung bình",
+      "precondition": "Chỉ kiểm bằng test tự động ở ticket này (chưa có màn/API tạo nhân viên); kiểm tay khi có màn quản trị A-04. Không dùng Prisma Studio: quy tắc này nằm ở chức năng tạo nhân viên của máy chủ, không ở database.",
+      "steps": ["Chạy test tự động ghi ở cột tự động", "Xem kết quả case tạo quản trị trụ sở ở cơ sở chăm sóc"],
+      "expected": "Chức năng tạo nhân viên của máy chủ từ chối: quản trị trụ sở phải thuộc 本社, quản trị khu vực phải thuộc văn phòng khu vực.",
+      "auto": "backend/test/users.service.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22225-07", "req": ["XK-3"], "type": "Để trống", "priority": "Cao",
+      "steps": ["Trong Prisma Studio, thêm User vai trò facility_manager, có cơ sở, để trống email", "Bấm lưu"],
+      "expected": "Không lưu được (cơ sở dữ liệu từ chối); thử lại với hq_admin và area_admin cũng bị từ chối.",
+      "auto": "backend/test/users.service.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22225-08", "req": ["XK-3"], "type": "Luồng chính", "priority": "Trung bình",
+      "steps": ["Trong Prisma Studio, thêm User vai trò staff, có cơ sở, để trống email", "Bấm lưu"],
+      "expected": "Lưu được: nhân viên thường không bắt buộc email.",
+      "auto": "backend/test/users.service.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22225-09", "req": ["XK-3"], "type": "Nhập sai", "priority": "Trung bình",
+      "precondition": "Chỉ kiểm bằng test tự động ở ticket này (chưa có màn/API tạo nhân viên); kiểm tay khi có màn quản trị A-04.",
+      "steps": ["Chạy test tự động ghi ở cột tự động", "Xem kết quả case email sai định dạng (vd abc@) với vai trò facility_manager"],
+      "expected": "Bị từ chối với lỗi dữ liệu không hợp lệ, không có dòng mới.",
+      "auto": "shared/src/schemas/user-input.test.ts"
+    }
+  ]
+}

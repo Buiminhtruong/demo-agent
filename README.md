@@ -33,12 +33,27 @@ Cấu hình mặc định chạy được ngay, không cần file `.env`. Muốn
 
 ## 4. Dữ liệu mẫu
 
-`npm run db:seed` tạo 1 khu vực, 2 cơ sở và 4 tài khoản theo vai trò:
+`npm run db:seed` tạo (khoảng 2 giây; chạy lại không trùng). Lưu ý: chạy lại chỉ thêm dòng còn thiếu, không ghi đè dòng đã có — đã sửa tay dữ liệu (vd đổi vai trò `T-FAC-01`) mà muốn về đúng bộ mẫu thì xoá dữ liệu rồi seed lại: trong thư mục `backend` chạy `node scripts/prisma.mjs migrate reset` (hỏi xác nhận, xoá toàn bộ dữ liệu DB dev và tạo lại bảng), rồi `npm run db:seed` ở thư mục gốc. Số đếm in ra là tổng cả bảng.
 
-- `T-HQ-01` — quản trị trụ sở (`hq_admin`)
-- `T-AREA-01` — quản lý khu vực (`area_admin`)
-- `T-FAC-01` — quản lý cơ sở (`facility_manager`)
-- `T-STAFF-01` — nhân viên (`staff`)
+- 8 khu vực `R-01`..`R-08` (北海道エリア … 九州エリア)
+- 239 cơ sở: `HQ-001` 本社 (trụ sở, không thuộc khu vực); 8 văn phòng khu vực `AO-01`..`AO-08`;
+  230 cơ sở chăm sóc chia đều 8 khu vực, mã `CB-<khu vực>-<số>` (vd `CB-03-015`), riêng 2 cơ sở đầu của
+  `R-01` là `F-TEST-01`, `F-TEST-02`. Mỗi cơ sở chăm sóc có 1 trưởng cơ sở.
+- 4.000 nhân viên (tên tiếng Nhật giả, email `<mã nhân viên chữ thường>@example.com`): 5 `hq_admin` ở 本社,
+  8 `area_admin` (mỗi văn phòng khu vực 1 người), 230 `facility_manager`, còn lại `staff` chia đều các
+  cơ sở chăm sóc (khoảng một nửa có email; có người bán thời gian/hợp đồng, vài người có ngày khoá).
+  Mã nhân viên: `H-`, `A-`, `M-`, `S-` + số (quản trị trụ sở, khu vực, trưởng cơ sở, nhân viên).
+
+Mỗi nhân viên thuộc đúng 1 cơ sở và 1 vai trò; vai trò quản trị bắt buộc có email (database cũng chặn).
+4 tài khoản test theo vai trò:
+
+- `T-HQ-01` — quản trị trụ sở (`hq_admin`), cơ sở 本社
+- `T-AREA-01` — quản lý khu vực (`area_admin`), văn phòng `AO-01`
+- `T-FAC-01` — quản lý cơ sở (`facility_manager`), cơ sở `F-TEST-01`
+- `T-STAFF-01` — nhân viên (`staff`), cơ sở `F-TEST-01`, không có email
+
+Máy đã có dữ liệu mẫu cũ (khu vực `R-TEST-01`): migration của #22225 xoá dữ liệu mẫu cũ đó, chạy lại
+`npm run db:migrate` rồi `npm run db:seed`.
 
 Xem dữ liệu bằng trình duyệt: `npm run db:studio` (mở Prisma Studio, chọn bảng `User`).
 

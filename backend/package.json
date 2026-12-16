@@ -40,6 +40,7 @@
     "preset": "ts-jest",
     "testEnvironment": "node",
     "rootDir": "src",
+    "roots": ["<rootDir>", "<rootDir>/../prisma"],
     "testRegex": ".*\\.spec\\.ts$",
     "moduleNameMapper": {
       "^@shisetsu/shared$": "<rootDir>/../../shared/src"
