@@ -2,14 +2,15 @@
   "name": "shisetsu-talk",
   "private": true,
   "workspaces": [
-    "shared"
+    "shared",
+    "backend"
   ],
   "scripts": {
     "test": "npm run test --workspaces --if-present",
     "test:e2e": "npm run test:e2e -w backend",
     "lint": "eslint .",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "build": "npm run build -w shared && npm run build -w backend --if-present && npm run build -w frontend --if-present",
+    "build": "npm run build --workspaces --if-present",
     "db:up": "docker compose up -d",
     "db:migrate": "npm run db:migrate -w backend",
     "db:seed": "npm run db:seed -w backend",

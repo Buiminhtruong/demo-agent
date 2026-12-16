@@ -1,0 +1,57 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// Đúng 4 vai trò, trùng `ROLES` trong @shisetsu/shared.
+enum Role {
+  hq_admin
+  area_admin
+  facility_manager
+  staff
+
+  @@map("role")
+}
+
+model Region {
+  id         String     @id @default(uuid()) @db.Uuid
+  code       String     @unique
+  name       String
+  createdAt  DateTime   @default(now()) @map("created_at")
+  facilities Facility[]
+  users      User[]
+
+  @@map("regions")
+}
+
+model Facility {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique
+  name      String
+  regionId  String   @map("region_id") @db.Uuid
+  region    Region   @relation(fields: [regionId], references: [id])
+  createdAt DateTime @default(now()) @map("created_at")
+  users     User[]
+
+  @@map("facilities")
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  employeeCode String    @unique @map("employee_code")
+  name         String
+  role         Role
+  regionId     String?   @map("region_id") @db.Uuid
+  region       Region?   @relation(fields: [regionId], references: [id])
+  facilityId   String?   @map("facility_id") @db.Uuid
+  facility     Facility? @relation(fields: [facilityId], references: [id])
+  email        String?
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  @@map("users")
+}

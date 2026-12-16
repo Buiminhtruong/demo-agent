@@ -1,0 +1,14 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "baseUrl": ".",
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "types": ["jest", "node"],
+    "paths": {
+      "@shisetsu/shared": ["../shared/src"]
+    }
+  },
+  "include": ["src", "test", "prisma"]
+}
