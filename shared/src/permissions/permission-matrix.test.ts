@@ -1,0 +1,101 @@
+import { ROLES } from '../constants/roles';
+import {
+  PERMISSION_ACTIONS,
+  PERMISSION_LABELS_JA,
+  PERMISSION_MATRIX,
+  PERMISSION_SCOPES,
+  SETTING_KEYS,
+  staffGroupSettingSchema,
+} from './permission-matrix';
+
+describe('PERMISSION_ACTIONS', () => {
+  it('đúng 9 quyền theo thứ tự màn A-06', () => {
+    expect([...PERMISSION_ACTIONS]).toEqual([
+      'chat.use',
+      'group.create_facility',
+      'group.create_cross_facility',
+      'board.post_own_facility',
+      'board.post_wide',
+      'account.manage',
+      'content.delete_others',
+      'system.manage',
+      'audit.view',
+    ]);
+  });
+});
+
+describe('PERMISSION_MATRIX (kế hoạch C4 / màn A-06)', () => {
+  // Thứ tự cột: hq_admin, area_admin, facility_manager, staff
+  const EXPECTED: Record<string, [string, string, string, string]> = {
+    'chat.use': ['all', 'all', 'all', 'all'],
+    'group.create_facility': ['all', 'region', 'facility', 'toggle'],
+    'group.create_cross_facility': ['all', 'region', 'none', 'none'],
+    'board.post_own_facility': ['all', 'region', 'facility', 'none'],
+    'board.post_wide': ['all', 'region', 'none', 'none'],
+    'account.manage': ['all', 'region', 'facility', 'none'],
+    'content.delete_others': ['all', 'region', 'facility', 'none'],
+    'system.manage': ['all', 'none', 'none', 'none'],
+    'audit.view': ['all', 'region', 'none', 'none'],
+  };
+
+  it.each(Object.entries(EXPECTED))('%s khớp từng ô', (action, scopes) => {
+    const row = PERMISSION_MATRIX[action as keyof typeof PERMISSION_MATRIX];
+    expect(ROLES.map((r) => row[r])).toEqual(scopes);
+  });
+
+  it('mọi quyền × mọi vai trò đều có phạm vi hợp lệ, không thừa dòng/cột', () => {
+    expect(Object.keys(PERMISSION_MATRIX).sort()).toEqual([...PERMISSION_ACTIONS].sort());
+    for (const action of PERMISSION_ACTIONS) {
+      expect(Object.keys(PERMISSION_MATRIX[action]).sort()).toEqual([...ROLES].sort());
+      for (const role of ROLES) {
+        expect(PERMISSION_SCOPES).toContain(PERMISSION_MATRIX[action][role]);
+      }
+    }
+  });
+
+  it('staff chỉ có chat + tạo nhóm cơ sở theo công tắc', () => {
+    const staff = PERMISSION_ACTIONS.filter((a) => PERMISSION_MATRIX[a].staff !== 'none');
+    expect(staff).toEqual(['chat.use', 'group.create_facility']);
+  });
+
+  it('không sửa được lúc chạy (đóng băng)', () => {
+    expect(Object.isFrozen(PERMISSION_MATRIX)).toBe(true);
+    expect(Object.isFrozen(PERMISSION_MATRIX['system.manage'])).toBe(true);
+    expect(() => {
+      (PERMISSION_MATRIX['system.manage'] as Record<string, string>).staff = 'all';
+    }).toThrow();
+    expect(PERMISSION_MATRIX['system.manage'].staff).toBe('none');
+  });
+});
+
+describe('PERMISSION_LABELS_JA', () => {
+  it('đủ nhãn tiếng Nhật không rỗng cho mọi quyền', () => {
+    expect(Object.keys(PERMISSION_LABELS_JA).sort()).toEqual([...PERMISSION_ACTIONS].sort());
+    for (const action of PERMISSION_ACTIONS) {
+      expect(PERMISSION_LABELS_JA[action].trim().length).toBeGreaterThan(0);
+    }
+    expect(PERMISSION_LABELS_JA['chat.use']).toBe('チャット');
+    expect(PERMISSION_LABELS_JA['audit.view']).toBe('ログ閲覧');
+  });
+});
+
+describe('công tắc cho phép nhân viên tạo nhóm', () => {
+  it('khóa lưu trong app_settings', () => {
+    expect(SETTING_KEYS.staffCanCreateGroup).toBe('staff_can_create_group');
+  });
+
+  it.each([true, false])('nhận { enabled: %s }', (enabled) => {
+    expect(staffGroupSettingSchema.parse({ enabled })).toEqual({ enabled });
+  });
+
+  it.each([
+    ['chuỗi "true"', { enabled: 'true' }],
+    ['số 1', { enabled: 1 }],
+    ['null', { enabled: null }],
+    ['thiếu enabled', {}],
+    ['thừa trường', { enabled: true, x: 1 }],
+    ['không phải object', true],
+  ])('từ chối %s', (_label, body) => {
+    expect(staffGroupSettingSchema.safeParse(body).success).toBe(false);
+  });
+});
