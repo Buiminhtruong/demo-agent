@@ -185,6 +185,13 @@ describe('PermissionsService.hasAction', () => {
     expect(await service.hasAction(hq, 'system.manage')).toBe(true);
   });
 
+  it('vai trò/phạm vi lạ (dữ liệu hỏng) → false, kể cả can()', async () => {
+    const { service } = setup([true]);
+    const weird = { ...staff, role: 'super_admin' } as unknown as AuthUser;
+    expect(await service.hasAction(weird, 'chat.use')).toBe(false);
+    expect(await service.can(weird, 'chat.use')).toBe(false);
+  });
+
   it('toggle đọc công tắc mỗi lần', async () => {
     const { service } = setup([false, true]);
     expect(await service.hasAction(staff, 'group.create_facility')).toBe(false);

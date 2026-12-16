@@ -32,6 +32,14 @@ class PublicController {
   any(): void {}
 }
 
+@Public()
+@Controller('z')
+class PublicWithAdminController {
+  @RequirePermission('system.manage')
+  @Get('admin')
+  admin(): void {}
+}
+
 const staff: AuthUser = { id: 'u-s', role: 'staff', facilityId: 'f-1', regionId: 'r-1' };
 
 function contextFor(cls: object, handler: (...a: never[]) => unknown, req: object) {
@@ -68,6 +76,19 @@ describe('PermissionsGuard (từ chối mặc định)', () => {
     const { guard } = setup(null);
     const ctx = contextFor(PublicController, PublicController.prototype.any, {});
     await expect(guard.canActivate(ctx)).resolves.toBe(true);
+  });
+
+  it('@Public() trên controller KHÔNG bỏ qua @RequirePermission trên hàm: chưa xác thực → 401, thiếu quyền → 403', async () => {
+    const handler = PublicWithAdminController.prototype.admin;
+    const anon = setup(null);
+    await expect(
+      anon.guard.canActivate(contextFor(PublicWithAdminController, handler, {})),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    const denied = setup(staff, false);
+    await expect(
+      denied.guard.canActivate(contextFor(PublicWithAdminController, handler, {})),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(denied.hasAction).toHaveBeenCalledWith(staff, 'system.manage');
   });
 
   it('route không decorator, không có người dùng → 401', async () => {

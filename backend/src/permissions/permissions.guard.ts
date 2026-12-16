@@ -30,17 +30,18 @@ export class PermissionsGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const targets = [context.getHandler(), context.getClass()];
-    if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, targets)) return true;
+    const action = this.reflector.getAllAndOverride<PermissionAction | undefined>(
+      REQUIRED_PERMISSION_KEY,
+      targets,
+    );
+    // Có yêu cầu quyền thì KHÔNG bao giờ coi là public (vd @Public() trên controller).
+    if (!action && this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, targets)) return true;
 
     const req = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const user = await this.resolver.resolve(req);
     if (!user) throw new UnauthorizedException('Authentication required');
     req.user = user;
 
-    const action = this.reflector.getAllAndOverride<PermissionAction | undefined>(
-      REQUIRED_PERMISSION_KEY,
-      targets,
-    );
     if (action && !(await this.permissions.hasAction(user, action))) {
       throw new ForbiddenException('Permission denied');
     }

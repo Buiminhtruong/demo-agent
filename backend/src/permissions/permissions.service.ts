@@ -5,6 +5,7 @@ import {
   PERMISSION_ACTIONS,
   PERMISSION_MATRIX,
   PermissionAction,
+  PermissionScope,
 } from '@shisetsu/shared';
 import { PrismaService } from '../common/prisma/prisma.service';
 import type { AuthUser, PermissionTarget } from './current-user';
@@ -20,9 +21,12 @@ export class PermissionsService {
   /**
    * Người dùng có được làm `action` trên đối tượng `target` không.
    * Phạm vi region/facility mà thiếu thông tin phạm vi của đối tượng → từ chối (không mặc định cho qua).
+   * Service của tính năng PHẢI luôn truyền `target` (facilityId / regionId của đối tượng): không có
+   * target thì kết quả chỉ nghĩa là "có quyền ở đâu đó" (vd staff khi công tắc bật), không phải quyền trên đối tượng.
+   * Vai trò / phạm vi lạ → false.
    */
   async can(user: AuthUser, action: PermissionAction, target?: PermissionTarget): Promise<boolean> {
-    const scope = PERMISSION_MATRIX[action][user.role];
+    const scope = this.scopeOf(user, action);
     switch (scope) {
       case 'all':
         return true;
@@ -35,15 +39,34 @@ export class PermissionsService {
       case 'toggle':
         if (target !== undefined && target.facilityId !== user.facilityId) return false;
         return this.settings.getStaffCanCreateGroup();
+      default:
+        return false;
     }
   }
 
-  /** Có quyền `action` ở ít nhất một phạm vi (guard dùng). Toggle → đọc công tắc. */
+  /**
+   * Có quyền `action` ở ít nhất một phạm vi (guard dùng). Danh sách cho phép tường minh:
+   * all/region/facility → true; toggle → công tắc; còn lại (none, giá trị lạ, undefined) → false.
+   */
   async hasAction(user: AuthUser, action: PermissionAction): Promise<boolean> {
-    const scope = PERMISSION_MATRIX[action][user.role];
-    if (scope === 'none') return false;
-    if (scope === 'toggle') return this.settings.getStaffCanCreateGroup();
-    return true;
+    const scope = this.scopeOf(user, action);
+    switch (scope) {
+      case 'all':
+      case 'region':
+      case 'facility':
+        return true;
+      case 'toggle':
+        return this.settings.getStaffCanCreateGroup();
+      default:
+        return false;
+    }
+  }
+
+  /** Ô bảng quyền; quyền/vai trò không có trong bảng → undefined (coi như không có quyền). */
+  private scopeOf(user: AuthUser, action: PermissionAction): PermissionScope | undefined {
+    const row = PERMISSION_MATRIX[action] as
+      (typeof PERMISSION_MATRIX)[PermissionAction] | undefined;
+    return row?.[user.role];
   }
 
   /** Phạm vi thực tế từng quyền (toggle → facility / none theo công tắc hiện tại). */
