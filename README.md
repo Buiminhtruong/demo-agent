@@ -1,3 +1,74 @@
-# Code
+# Shisetsu Talk
 
-Repo của project, bot Nobita làm việc ở đây.
+Ứng dụng trao đổi trong cơ sở (monorepo npm workspaces): `shared` (mã dùng chung), `backend` (NestJS + Prisma + PostgreSQL), `frontend` (Expo Router: web + Android).
+
+## 1. Yêu cầu máy
+
+- Node.js 20.12+ (đã thử trên 24), npm 10+
+- Docker Desktop (chạy PostgreSQL và Redis)
+- Git
+- Tuỳ chọn: Android Studio (emulator) hoặc app Expo Go trên điện thoại
+
+## 2. Cài đặt và chạy lần đầu
+
+1. Cài thư viện (chạy ở thư mục gốc): `npm install` — lệnh này tự build phần dùng chung `shared` (máy chủ và app cần nó). Nếu sau này đổi code trong `shared` mà máy chủ báo không tìm thấy `@shisetsu/shared` hoặc thiếu hàm mới: `npm run build -w shared`
+2. Bật cơ sở dữ liệu: `npm run db:up` (PostgreSQL cổng 5433, Redis cổng 6379)
+3. Tạo bảng: `npm run db:migrate`
+4. Nạp dữ liệu mẫu: `npm run db:seed` (chạy lại nhiều lần vẫn không trùng)
+5. Chạy máy chủ: `npm run dev:api` — kiểm tra tại <http://localhost:3000/health> (trả `{"status":"ok","db":"up"}`)
+6. Chạy app (cửa sổ terminal khác): `npm run dev:app`, rồi bấm `w` (web, <http://localhost:8081>) hoặc `a` (Android)
+
+Cấu hình mặc định chạy được ngay, không cần file `.env`. Muốn đổi thì sao chép file mẫu: `backend/.env.example` → `backend/.env`, `frontend/.env.example` → `frontend/.env`, `backend/.env.test.example` → `backend/.env.test`. Không commit file `.env`.
+
+## 3. Lệnh thường dùng (chạy ở thư mục gốc)
+
+- `npm test` — test đơn vị của cả 3 phần
+- `npm run test:e2e` — test chạy qua API thật với database `shisetsu_test` (cần Docker đang chạy)
+- `npm run lint` — kiểm tra ESLint
+- `npm run typecheck` — kiểm tra kiểu TypeScript
+- `npm run build` — build `shared`, `backend` và xuất bản web của `frontend` (`frontend/dist`)
+- `npm run dev:api` / `npm run dev:app` — chạy máy chủ / app
+- `npm run db:up`, `npm run db:migrate`, `npm run db:seed` — như mục 2
+- `npm run db:studio` — xem dữ liệu trong trình duyệt (Prisma Studio)
+
+## 4. Dữ liệu mẫu
+
+`npm run db:seed` tạo 1 khu vực, 2 cơ sở và 4 tài khoản theo vai trò:
+
+- `T-HQ-01` — quản trị trụ sở (`hq_admin`)
+- `T-AREA-01` — quản lý khu vực (`area_admin`)
+- `T-FAC-01` — quản lý cơ sở (`facility_manager`)
+- `T-STAFF-01` — nhân viên (`staff`)
+
+Xem dữ liệu bằng trình duyệt: `npm run db:studio` (mở Prisma Studio, chọn bảng `User`).
+
+Hiện chưa có mật khẩu: chức năng đăng nhập sẽ làm ở ticket sau (#22228).
+
+## 5. Đổi cấu trúc bảng (migration)
+
+Sửa `backend/prisma/schema.prisma`, rồi tạo migration từ thư mục gốc:
+
+`npm run db:migrate -w backend -- --name ten_migration`
+
+(Lệnh `npm run db:migrate -- --name x` ở thư mục gốc KHÔNG chuyển `--name` xuống backend, nên dùng dạng có `-w backend`.) Commit cả thư mục migration mới; không sửa migration đã áp dụng.
+
+## 6. Chạy app trên Android
+
+- Emulator Android: đặt `EXPO_PUBLIC_API_URL=http://10.0.2.2:3000` trong `frontend/.env` (10.0.2.2 là địa chỉ máy tính nhìn từ emulator).
+- Điện thoại thật: dùng IP mạng LAN của máy tính, ví dụ `http://192.168.1.10:3000`; máy tính và điện thoại cùng Wi-Fi.
+- Đổi biến này xong phải khởi động lại Metro: `npx expo start -c` (chạy trong `frontend`).
+- Expo Go có giới hạn: thông báo đẩy và chặn chụp màn hình cần bản dev build, sẽ làm ở ticket sau.
+
+## 7. Xử lý sự cố
+
+- Chưa có Prisma Client / lỗi `prisma generate`: npm 11 có thể bỏ qua script cài đặt của prisma/esbuild. Chạy `npm run postinstall -w backend` (hoặc `npm exec -w backend -- prisma generate`).
+- `'jest' is not recognized` sau khi cài: chạy `npm rebuild jest`.
+- Database `shisetsu_test` không tồn tại (test e2e lỗi): script tạo DB này chỉ chạy khi volume Postgres còn trống. Nếu volume đã có từ trước, chạy `docker compose down -v` rồi `npm run db:up`, `npm run db:migrate`, `npm run db:seed`. **Cảnh báo: lệnh này xoá toàn bộ dữ liệu database trên máy.**
+- `npm run test:e2e` từ chối chạy: tên database test phải kết thúc bằng `_test` (kiểm tra `TEST_DATABASE_URL` / `backend/.env.test`).
+
+## 8. Cấu trúc thư mục
+
+- `shared/` — mã dùng chung: danh sách vai trò, mã lỗi API, schema kiểm tra dữ liệu (zod)
+- `backend/` — máy chủ NestJS; `prisma/` (schema, migration, seed), `src/`, `test/` (e2e)
+- `frontend/` — app Expo Router: `app/` (các màn hình), `src/` (api, i18n tiếng Nhật), `__tests__/` (test màn hình)
+- `docker/` — cấu hình khởi tạo PostgreSQL (tạo DB test); `docker-compose.yml` ở thư mục gốc

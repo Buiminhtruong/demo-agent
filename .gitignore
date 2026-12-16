@@ -8,3 +8,12 @@ docs/superpowers/
 knowledge/
 tools/
 worklog.md
+coverage/
+.expo/
+web-build/
+*.tsbuildinfo
+.env.*
+!.env.example
+!.env.test.example
+docs/spec/
+docs/plan/
