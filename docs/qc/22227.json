@@ -1,0 +1,74 @@
+{
+  "ticket": 22227,
+  "title": "Phân quyền theo phạm vi khu vực, cơ sở",
+  "url": "http://redmine-ureru.jv-it.com.vn/issues/22227",
+  "branch": "feature_22227",
+  "environment": "Máy lập trình viên (Node.js 20.12+, Docker Desktop) chạy theo README, đã nạp dữ liệu mẫu. Trang test: chưa có link (#22234). Chưa có đăng nhập (#22228), màn quản trị nhân viên (A-03/A-04), nhóm chat (P2), bảng tin (P3) — các case dưới kiểm bằng test tự động trên database thật; kiểm tay khi có các màn đó.",
+  "accounts": [
+    "T-HQ-01 — quản trị trụ sở (本社)",
+    "T-AREA-01 — quản trị khu vực R-01 北海道エリア (văn phòng AO-01)",
+    "T-FAC-01 — trưởng cơ sở F-TEST-01 (khu vực R-01)",
+    "T-STAFF-01 — nhân viên cơ sở F-TEST-01"
+  ],
+  "requirements": [
+    { "id": "XK-1", "text": "Quản trị khu vực không xem/sửa được nhân viên, nhóm, bài của khu vực khác." },
+    { "id": "XK-2", "text": "Trưởng cơ sở chỉ khóa tài khoản, xóa nhóm/bài trong cơ sở mình." },
+    { "id": "XK-3", "text": "Quản trị trụ sở thao tác được toàn bộ." }
+  ],
+  "cases": [
+    {
+      "id": "TC-22227-01", "req": ["XK-1"], "type": "Quyền", "priority": "Cao",
+      "steps": ["T-AREA-01 xem danh sách nhân viên (không lọc)", "Xem các cơ sở của nhân viên trong danh sách"],
+      "expected": "Chỉ có nhân viên thuộc cơ sở và văn phòng của khu vực R-01; không có ai của khu vực khác hay 本社.",
+      "auto": "backend/test/scope.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22227-02", "req": ["XK-1"], "type": "Quyền", "priority": "Cao",
+      "steps": ["T-AREA-01 mở chi tiết một nhân viên thuộc khu vực R-02", "T-AREA-01 khóa nhân viên đó", "T-AREA-01 lọc danh sách theo một cơ sở của R-02"],
+      "expected": "Cả 3 đều bị từ chối như không tồn tại (404, mã NOT_FOUND); nhân viên đó vẫn đang hoạt động.",
+      "auto": "backend/test/scope.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22227-03", "req": ["XK-1"], "type": "Quyền", "priority": "Trung bình",
+      "steps": ["Kiểm bộ lọc phạm vi dùng chung cho nhóm/bài với quản trị khu vực: đối tượng thuộc cơ sở trong khu vực, ngoài khu vực, thuộc 本社"],
+      "expected": "Trong khu vực: được; ngoài khu vực và 本社: không được.",
+      "auto": "backend/src/permissions/scope.service.spec.ts"
+    },
+    {
+      "id": "TC-22227-04", "req": ["XK-2"], "type": "Luồng chính", "priority": "Cao",
+      "steps": ["T-FAC-01 xem danh sách nhân viên", "T-FAC-01 khóa một nhân viên của F-TEST-01", "T-FAC-01 mở khóa lại"],
+      "expected": "Danh sách chỉ có người của F-TEST-01; khóa xong nhân viên đó ở trạng thái khóa, mở khóa xong hoạt động lại.",
+      "auto": "backend/test/scope.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22227-05", "req": ["XK-2"], "type": "Quyền", "priority": "Cao",
+      "steps": ["T-FAC-01 khóa một nhân viên của F-TEST-02 (cùng khu vực nhưng khác cơ sở)"],
+      "expected": "Bị từ chối (404, mã NOT_FOUND); nhân viên đó không bị khóa.",
+      "auto": "backend/test/scope.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22227-06", "req": ["XK-2"], "type": "Quyền", "priority": "Trung bình",
+      "steps": ["T-FAC-01 tự khóa chính mình", "T-AREA-01 khóa T-HQ-01"],
+      "expected": "Tự khóa mình: bị từ chối (400, VALIDATION). Khóa quản trị trụ sở: bị từ chối (404) vì ngoài phạm vi.",
+      "auto": "backend/test/scope.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22227-07", "req": ["XK-2"], "type": "Quyền", "priority": "Trung bình",
+      "steps": ["T-STAFF-01 xem danh sách nhân viên hoặc khóa một đồng nghiệp cùng cơ sở"],
+      "expected": "Bị từ chối (403, FORBIDDEN): nhân viên không có quyền quản lý tài khoản.",
+      "auto": "backend/test/scope.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22227-08", "req": ["XK-3"], "type": "Nhiều dữ liệu", "priority": "Cao",
+      "steps": ["T-HQ-01 xem danh sách nhân viên", "T-HQ-01 khóa rồi mở khóa một nhân viên ở khu vực R-08"],
+      "expected": "Tổng số nhân viên là 4.000 (chia trang 50 người/trang); khóa và mở khóa đều được.",
+      "auto": "backend/test/scope.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22227-09", "req": ["XK-2", "XK-3"], "type": "Trạng thái", "priority": "Trung bình",
+      "steps": ["T-HQ-01 mở khóa một nhân viên đã nghỉ việc (trạng thái nghỉ)"],
+      "expected": "Bị từ chối (400, VALIDATION); trạng thái giữ nguyên là nghỉ.",
+      "auto": "backend/test/scope.e2e-spec.ts"
+    }
+  ]
+}
