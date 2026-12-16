@@ -59,7 +59,14 @@ Xem dữ liệu bằng trình duyệt: `npm run db:studio` (mở Prisma Studio, 
 
 Hiện chưa có mật khẩu: chức năng đăng nhập sẽ làm ở ticket sau (#22228).
 
-## 5. Đổi cấu trúc bảng (migration)
+## 5. Phân quyền
+
+- Bảng quyền (9 quyền × 4 vai trò, phạm vi `all` / `region` / `facility` / `none` / `toggle`) nằm ở `shared/src/permissions/permission-matrix.ts` — một nguồn cho máy chủ và màn A-06. Nhãn tiếng Nhật của từng quyền ở `frontend/src/i18n/ja.json` (`permissions.actions.*`, lấy bằng `permissionLabel()`).
+- Máy chủ **từ chối mặc định**: guard toàn cục (`backend/src/permissions/`) chặn mọi route không gắn `@Public()` khi chưa xác thực (401 `UNAUTHORIZED`). Route quản trị gắn `@RequirePermission('...')` (thiếu quyền → 403 `FORBIDDEN`). Kiểm theo đối tượng cụ thể (khu vực / cơ sở) thì service của tính năng gọi `PermissionsService.can(user, action, target)`.
+- Chỉ `GET /health` là `@Public()`. **Chưa có đăng nhập** nên hiện mọi API khác đều trả 401 cho tới #22228 (resolver danh tính mặc định luôn trả `null`).
+- Công tắc "cho phép nhân viên tạo nhóm" lưu ở bảng `app_settings` (mặc định tắt), chỉ `hq_admin` đổi được (`PUT /admin/settings/staff-group-creation`), có tác dụng ngay. Xem bảng quyền: `GET /admin/permissions`; quyền của mình: `GET /me/permissions`.
+
+## 6. Đổi cấu trúc bảng (migration)
 
 Sửa `backend/prisma/schema.prisma`, rồi tạo migration từ thư mục gốc:
 
@@ -67,21 +74,21 @@ Sửa `backend/prisma/schema.prisma`, rồi tạo migration từ thư mục gố
 
 (Lệnh `npm run db:migrate -- --name x` ở thư mục gốc KHÔNG chuyển `--name` xuống backend, nên dùng dạng có `-w backend`.) Commit cả thư mục migration mới; không sửa migration đã áp dụng.
 
-## 6. Chạy app trên Android
+## 7. Chạy app trên Android
 
 - Emulator Android: đặt `EXPO_PUBLIC_API_URL=http://10.0.2.2:3000` trong `frontend/.env` (10.0.2.2 là địa chỉ máy tính nhìn từ emulator).
 - Điện thoại thật: dùng IP mạng LAN của máy tính, ví dụ `http://192.168.1.10:3000`; máy tính và điện thoại cùng Wi-Fi.
 - Đổi biến này xong phải khởi động lại Metro: `npx expo start -c` (chạy trong `frontend`).
 - Expo Go có giới hạn: thông báo đẩy và chặn chụp màn hình cần bản dev build, sẽ làm ở ticket sau.
 
-## 7. Xử lý sự cố
+## 8. Xử lý sự cố
 
 - Chưa có Prisma Client / lỗi `prisma generate`: npm 11 có thể bỏ qua script cài đặt của prisma/esbuild. Chạy `npm run postinstall -w backend` (hoặc `npm exec -w backend -- prisma generate`).
 - `'jest' is not recognized` sau khi cài: chạy `npm rebuild jest`.
 - Database `shisetsu_test` không tồn tại (test e2e lỗi): script tạo DB này chỉ chạy khi volume Postgres còn trống. Nếu volume đã có từ trước, chạy `docker compose down -v` rồi `npm run db:up`, `npm run db:migrate`, `npm run db:seed`. **Cảnh báo: lệnh này xoá toàn bộ dữ liệu database trên máy.**
 - `npm run test:e2e` từ chối chạy: tên database test phải kết thúc bằng `_test` (kiểm tra `TEST_DATABASE_URL` / `backend/.env.test`).
 
-## 8. Cấu trúc thư mục
+## 9. Cấu trúc thư mục
 
 - `shared/` — mã dùng chung: danh sách vai trò, mã lỗi API, schema kiểm tra dữ liệu (zod)
 - `backend/` — máy chủ NestJS; `prisma/` (schema, migration, seed), `src/`, `test/` (e2e)

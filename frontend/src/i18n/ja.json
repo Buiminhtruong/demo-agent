@@ -6,5 +6,18 @@
     "checking": "サーバーに接続中…",
     "ok": "サーバーに接続しました",
     "error": "サーバーに接続できません。しばらくしてから再度お試しください。"
+  },
+  "permissions": {
+    "actions": {
+      "chat_use": "チャット",
+      "group_create_facility": "施設内グループ作成",
+      "group_create_cross_facility": "施設横断グループ作成",
+      "board_post_own_facility": "自施設の掲示板投稿",
+      "board_post_wide": "全体・エリア掲示板投稿",
+      "account_manage": "アカウント追加・ロック",
+      "content_delete_others": "他人のグループ・投稿削除",
+      "system_manage": "CSV登録・保存/セキュリティ設定",
+      "audit_view": "ログ閲覧"
+    }
   }
 }

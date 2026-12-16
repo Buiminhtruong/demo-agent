@@ -95,6 +95,19 @@ model User {
   createdAt         DateTime       @default(now()) @map("created_at")
   updatedAt         DateTime       @updatedAt @map("updated_at")
   managedFacilities Facility[]     @relation("FacilityManager")
+  updatedSettings   AppSetting[]   @relation("AppSettingUpdatedBy")
 
   @@map("users")
+}
+
+/// Cài đặt hệ thống dạng khóa → giá trị JSON (vd `staff_can_create_group` = `{ "enabled": true }`).
+/// Không có dòng = giá trị mặc định (công tắc tắt).
+model AppSetting {
+  key         String   @id
+  value       Json
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  updatedById String?  @map("updated_by_id") @db.Uuid
+  updatedBy   User?    @relation("AppSettingUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("app_settings")
 }
