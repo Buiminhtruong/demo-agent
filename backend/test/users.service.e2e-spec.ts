@@ -159,6 +159,24 @@ describe('UsersService.create (DB test thật)', () => {
     expect(await prisma.user.count({ where: { employeeCode: { startsWith: 'E2E-X-' } } })).toBe(0);
   });
 
+  it.each([
+    ['rỗng', ''],
+    ['chỉ khoảng trắng', '   '],
+  ])('tạo thẳng bằng Prisma facility_manager có email %s → DB từ chối', async (_label, email) => {
+    await expect(
+      prisma.user.create({
+        data: {
+          employeeCode: 'E2E-BLANK',
+          name: 'x',
+          role: 'facility_manager',
+          email,
+          facilityId: careId,
+        },
+      }),
+    ).rejects.toThrow(/users_admin_email_required/);
+    expect(await prisma.user.findUnique({ where: { employeeCode: 'E2E-BLANK' } })).toBeNull();
+  });
+
   it('đổi staff → facility_manager khi chưa có email → DB từ chối (service nhận ra là lỗi CHECK)', async () => {
     const err = await prisma.user
       .update({ where: { employeeCode: 'E2E-S-01' }, data: { role: 'facility_manager' } })

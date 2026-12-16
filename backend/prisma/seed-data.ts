@@ -216,7 +216,7 @@ export function buildSeedData(): SeedData {
         employmentType:
           mod10 === 3 || mod10 === 7 ? 'part_time' : mod10 === 5 ? 'contract' : 'full_time',
         facilityCode: care[s % care.length].code,
-        lockDate: s % 400 === 199 ? '2027-03-31' : s % 400 === 399 ? '2027-06-30' : null,
+        lockDate: s % 400 === 199 ? '2099-03-31' : s % 400 === 399 ? '2099-06-30' : null,
       },
       s === 0 ? 'テスト職員' : undefined,
     );

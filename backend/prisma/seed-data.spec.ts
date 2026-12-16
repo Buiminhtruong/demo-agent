@@ -118,7 +118,8 @@ describe('buildSeedData', () => {
     const locked = data.users.filter((u) => u.lockDate !== null);
     expect(locked.length).toBeGreaterThan(0);
     expect(locked.length).toBeLessThan(100);
-    for (const u of locked) expect(u.lockDate! > '2026-12-31').toBe(true);
+    // Ngày cố định ở tương lai xa (2099) để không bao giờ thành quá khứ.
+    for (const u of locked) expect(u.lockDate).toMatch(/^2099-\d{2}-\d{2}$/);
   });
 
   it('mọi nhân viên qua được userInputSchema (đúng quy tắc nhập)', () => {

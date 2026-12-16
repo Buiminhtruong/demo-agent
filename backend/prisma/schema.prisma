@@ -78,7 +78,7 @@ model Facility {
 }
 
 /// Mỗi nhân viên đúng 1 cơ sở + 1 vai trò.
-/// CHECK users_admin_email_required (trong migration): vai trò khác staff bắt buộc email.
+/// CHECK users_admin_email_required (trong migration): vai trò khác staff bắt buộc email (không trống).
 model User {
   id                String         @id @default(uuid()) @db.Uuid
   employeeCode      String         @unique @map("employee_code")
