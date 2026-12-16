@@ -3,7 +3,7 @@
   "title": "Dựng khung dự án",
   "url": "http://redmine-ureru.jv-it.com.vn/issues/22223",
   "branch": "feature_22223",
-  "environment": "Máy lập trình viên (Windows hoặc Mac) có Docker Desktop, Node.js 20+, trình duyệt Chrome. Trang test: chưa có link (làm ở ticket hạ tầng). Ticket này người kiểm là lập trình viên/người duyệt kỹ thuật, không phải QC dùng trang test.",
+  "environment": "Máy lập trình viên (Windows hoặc Mac) có Docker Desktop, Node.js 20.12+, trình duyệt Chrome. Trang test: chưa có link (làm ở ticket hạ tầng). Ticket này người kiểm là lập trình viên/người duyệt kỹ thuật, không phải QC dùng trang test.",
   "accounts": [
     "T-HQ-01 — vai quản trị trụ sở",
     "T-AREA-01 — vai quản trị khu vực",
