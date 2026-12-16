@@ -1,7 +1,6 @@
 import { BadRequestException, Body, Controller, Get, Put } from '@nestjs/common';
 import {
   EffectivePermissions,
-  PERMISSION_LABELS_JA,
   PERMISSION_MATRIX,
   ROLES,
   Role,
@@ -27,13 +26,12 @@ export class PermissionsController {
     return { role: user.role, permissions: await this.permissions.effectiveFor(user) };
   }
 
-  /** Màn A-06: bảng quyền + trạng thái công tắc (3 vai trò quản trị). */
+  /** Màn A-06: bảng quyền + trạng thái công tắc (3 vai trò quản trị). Nhãn hiển thị do frontend lấy từ ja.json. */
   @Get('admin/permissions')
   @RequirePermission('account.manage')
   async matrix() {
     return {
       matrix: PERMISSION_MATRIX,
-      labels: PERMISSION_LABELS_JA,
       roles: ROLES,
       settings: { staffCanCreateGroup: await this.settings.getStaffCanCreateGroup() },
     };

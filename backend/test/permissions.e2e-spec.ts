@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { PrismaClient } from '@prisma/client';
-import { PERMISSION_LABELS_JA, PERMISSION_MATRIX, ROLES } from '@shisetsu/shared';
+import { PERMISSION_MATRIX, ROLES } from '@shisetsu/shared';
 import type { Request } from 'express';
 import request from 'supertest';
 import { seed } from '../prisma/seed';
@@ -150,12 +150,11 @@ describe('Phân quyền qua HTTP (DB test thật)', () => {
     });
   });
 
-  it('GET /admin/permissions (hq) trả bảng quyền khớp shared, nhãn, vai trò, trạng thái công tắc', async () => {
+  it('GET /admin/permissions (hq) trả bảng quyền khớp shared (không kèm nhãn hiển thị), vai trò, trạng thái công tắc', async () => {
     const res = await as('T-HQ-01').get('/admin/permissions');
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
       matrix: PERMISSION_MATRIX,
-      labels: PERMISSION_LABELS_JA,
       roles: [...ROLES],
       settings: { staffCanCreateGroup: false },
     });

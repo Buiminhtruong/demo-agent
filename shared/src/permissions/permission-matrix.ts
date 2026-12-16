@@ -1,7 +1,10 @@
 import { z } from 'zod';
 import type { Role } from '../constants/roles';
 
-/** 9 quyền theo bảng quyền kế hoạch C4 / màn A-06 (thứ tự hiển thị). */
+/**
+ * 9 quyền theo bảng quyền kế hoạch C4 / màn A-06 (thứ tự hiển thị).
+ * Nhãn hiển thị nằm ở `frontend/src/i18n/ja.json` (`permissions.actions.<tên quyền, '.' → '_'>`).
+ */
 export const PERMISSION_ACTIONS = [
   'chat.use',
   'group.create_facility',
@@ -50,19 +53,6 @@ export const PERMISSION_MATRIX: Readonly<Record<PermissionAction, Row>> = Object
   'content.delete_others': row('all', 'region', 'facility', 'none'),
   'system.manage': row('all', 'none', 'none', 'none'),
   'audit.view': row('all', 'region', 'none', 'none'),
-});
-
-/** Nhãn tiếng Nhật cho màn A-06. */
-export const PERMISSION_LABELS_JA: Readonly<Record<PermissionAction, string>> = Object.freeze({
-  'chat.use': 'チャット',
-  'group.create_facility': '施設内グループ作成',
-  'group.create_cross_facility': '施設横断グループ作成',
-  'board.post_own_facility': '自施設の掲示板投稿',
-  'board.post_wide': '全体・エリア掲示板投稿',
-  'account.manage': 'アカウント追加・ロック',
-  'content.delete_others': '他人のグループ・投稿削除',
-  'system.manage': 'CSV登録・保存/セキュリティ設定',
-  'audit.view': 'ログ閲覧',
 });
 
 /** Khóa trong bảng app_settings. */

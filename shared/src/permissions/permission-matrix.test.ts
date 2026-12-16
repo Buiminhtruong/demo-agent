@@ -1,12 +1,12 @@
 import { ROLES } from '../constants/roles';
 import {
   PERMISSION_ACTIONS,
-  PERMISSION_LABELS_JA,
   PERMISSION_MATRIX,
   PERMISSION_SCOPES,
   SETTING_KEYS,
   staffGroupSettingSchema,
 } from './permission-matrix';
+import * as matrixModule from './permission-matrix';
 
 describe('PERMISSION_ACTIONS', () => {
   it('đúng 9 quyền theo thứ tự màn A-06', () => {
@@ -68,14 +68,15 @@ describe('PERMISSION_MATRIX (kế hoạch C4 / màn A-06)', () => {
   });
 });
 
-describe('PERMISSION_LABELS_JA', () => {
-  it('đủ nhãn tiếng Nhật không rỗng cho mọi quyền', () => {
-    expect(Object.keys(PERMISSION_LABELS_JA).sort()).toEqual([...PERMISSION_ACTIONS].sort());
-    for (const action of PERMISSION_ACTIONS) {
-      expect(PERMISSION_LABELS_JA[action].trim().length).toBeGreaterThan(0);
+describe('chữ hiển thị không nằm trong shared (chỉ ở frontend/src/i18n/ja.json)', () => {
+  it('module bảng quyền không xuất nhãn tiếng Nhật', () => {
+    expect(Object.keys(matrixModule)).not.toContain('PERMISSION_LABELS_JA');
+    const japanese = /[぀-ヿ一-鿿]/;
+    for (const value of Object.values(matrixModule)) {
+      if (typeof value === 'object' && value !== null && !('safeParse' in value)) {
+        expect(JSON.stringify(value)).not.toMatch(japanese);
+      }
     }
-    expect(PERMISSION_LABELS_JA['chat.use']).toBe('チャット');
-    expect(PERMISSION_LABELS_JA['audit.view']).toBe('ログ閲覧');
   });
 });
 

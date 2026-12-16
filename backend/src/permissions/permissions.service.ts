@@ -21,11 +21,11 @@ export class PermissionsService {
   /**
    * Người dùng có được làm `action` trên đối tượng `target` không.
    * Phạm vi region/facility mà thiếu thông tin phạm vi của đối tượng → từ chối (không mặc định cho qua).
-   * Service của tính năng PHẢI luôn truyền `target` (facilityId / regionId của đối tượng): không có
-   * target thì kết quả chỉ nghĩa là "có quyền ở đâu đó" (vd staff khi công tắc bật), không phải quyền trên đối tượng.
-   * Vai trò / phạm vi lạ → false.
+   * `target` (facilityId / regionId của đối tượng) là BẮT BUỘC; kiểm "có quyền này ở đâu đó" thì dùng
+   * `hasAction()`. Thiếu target (gọi từ JS) / vai trò / phạm vi lạ → false.
    */
-  async can(user: AuthUser, action: PermissionAction, target?: PermissionTarget): Promise<boolean> {
+  async can(user: AuthUser, action: PermissionAction, target: PermissionTarget): Promise<boolean> {
+    if (!target) return false;
     const scope = this.scopeOf(user, action);
     switch (scope) {
       case 'all':
@@ -35,9 +35,9 @@ export class PermissionsService {
       case 'region':
         return this.inUserRegion(user, target);
       case 'facility':
-        return target?.facilityId !== undefined && target.facilityId === user.facilityId;
+        return target.facilityId !== undefined && target.facilityId === user.facilityId;
       case 'toggle':
-        if (target !== undefined && target.facilityId !== user.facilityId) return false;
+        if (target.facilityId !== user.facilityId) return false;
         return this.settings.getStaffCanCreateGroup();
       default:
         return false;
@@ -86,7 +86,8 @@ export class PermissionsService {
   }
 
   /**
-   * Tải người dùng thành AuthUser; không tồn tại hoặc `status` ≠ active (bị khóa/nghỉ) → null.
+   * Tải người dùng thành AuthUser; không tồn tại, `status` ≠ active (bị khóa/nghỉ), hoặc ngày khóa
+   * (`lockDate`) là hôm nay hay trước đó theo ngày Nhật (Asia/Tokyo) → null.
    * Resolver đăng nhập (#22228) dùng hàm này để người bị khóa nhận 401.
    */
   async loadAuthUser(userId: string): Promise<AuthUser | null> {
@@ -97,10 +98,12 @@ export class PermissionsService {
         role: true,
         facilityId: true,
         status: true,
+        lockDate: true,
         facility: { select: { regionId: true } },
       },
     });
     if (!user || user.status !== 'active') return null;
+    if (user.lockDate && toYmd(user.lockDate) <= tokyoToday()) return null;
     return {
       id: user.id,
       role: user.role,
@@ -110,8 +113,8 @@ export class PermissionsService {
   }
 
   /** Mọi thông tin phạm vi có trong target phải trùng khu vực của user; không có thông tin → false. */
-  private async inUserRegion(user: AuthUser, target?: PermissionTarget): Promise<boolean> {
-    if (!user.regionId || !target) return false;
+  private async inUserRegion(user: AuthUser, target: PermissionTarget): Promise<boolean> {
+    if (!user.regionId) return false;
     const hasFacility = target.facilityId !== undefined;
     const hasRegion = target.regionId !== undefined;
     if (!hasFacility && !hasRegion) return false;
@@ -125,4 +128,19 @@ export class PermissionsService {
     }
     return true;
   }
+}
+
+/** Cột DATE (Prisma trả nửa đêm UTC) → 'YYYY-MM-DD'. */
+function toYmd(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+/** Ngày hôm nay theo giờ Nhật, dạng 'YYYY-MM-DD'. */
+function tokyoToday(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Tokyo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
 }

@@ -50,7 +50,7 @@ describe('PermissionsService.can — phạm vi all / none', () => {
   it('hq_admin ở 本社 (regionId null) vẫn được mọi quyền, kể cả khi đối tượng ở khu vực bất kỳ', async () => {
     const { service } = setup();
     for (const action of PERMISSION_ACTIONS) {
-      expect(await service.can(hq, action)).toBe(true);
+      expect(await service.can(hq, action, { regionId: R2 })).toBe(true);
       expect(await service.can(hq, action, { facilityId: 'care-r2' })).toBe(true);
     }
   });
@@ -60,14 +60,16 @@ describe('PermissionsService.can — phạm vi all / none', () => {
     expect(await service.can(staff, 'account.manage', { facilityId: staff.facilityId })).toBe(
       false,
     );
-    expect(await service.can(manager, 'system.manage')).toBe(false);
+    expect(await service.can(manager, 'system.manage', { facilityId: manager.facilityId })).toBe(
+      false,
+    );
     expect(await service.can(area, 'system.manage', { regionId: R1 })).toBe(false);
   });
 
   it('chat.use: cả 4 vai trò được', async () => {
     const { service } = setup();
     for (const u of [hq, area, manager, staff]) {
-      expect(await service.can(u, 'chat.use')).toBe(true);
+      expect(await service.can(u, 'chat.use', { facilityId: 'care-r2' })).toBe(true);
     }
   });
 });
@@ -90,10 +92,16 @@ describe('PermissionsService.can — area_admin (region)', () => {
     expect(await service.can(area, 'board.post_wide', { regionId: null })).toBe(false);
   });
 
-  it('thiếu thông tin phạm vi (không target / target rỗng) → từ chối, không mặc định cho qua', async () => {
+  it('thiếu thông tin phạm vi (target rỗng) → từ chối, không mặc định cho qua', async () => {
     const { service } = setup();
-    expect(await service.can(area, 'account.manage')).toBe(false);
     expect(await service.can(area, 'account.manage', {})).toBe(false);
+  });
+
+  it('target là tham số bắt buộc (kiểm "có ở đâu đó" thì dùng hasAction)', async () => {
+    const { service } = setup([true]);
+    // @ts-expect-error — gọi can() không có target phải lỗi kiểu
+    const call = () => service.can(staff, 'group.create_facility');
+    expect(typeof call).toBe('function');
   });
 
   it('cơ sở không tồn tại → từ chối', async () => {
@@ -132,7 +140,7 @@ describe('PermissionsService.can — facility_manager (facility)', () => {
 
   it('thiếu facilityId → từ chối', async () => {
     const { service } = setup();
-    expect(await service.can(manager, 'account.manage')).toBe(false);
+    expect(await service.can(manager, 'account.manage', {})).toBe(false);
     expect(await service.can(manager, 'account.manage', { regionId: R1 })).toBe(false);
   });
 
@@ -158,7 +166,7 @@ describe('PermissionsService.can — staff tạo nhóm (toggle)', () => {
     expect(await service.can(staff, 'group.create_facility', { facilityId: 'care-r1-a' })).toBe(
       true,
     );
-    expect(await service.can(staff, 'group.create_facility')).toBe(true);
+    expect(await service.can(staff, 'group.create_facility', {})).toBe(false);
     expect(await service.can(staff, 'group.create_facility', { facilityId: 'care-r1-b' })).toBe(
       false,
     );
@@ -189,7 +197,7 @@ describe('PermissionsService.hasAction', () => {
     const { service } = setup([true]);
     const weird = { ...staff, role: 'super_admin' } as unknown as AuthUser;
     expect(await service.hasAction(weird, 'chat.use')).toBe(false);
-    expect(await service.can(weird, 'chat.use')).toBe(false);
+    expect(await service.can(weird, 'chat.use', { facilityId: weird.facilityId })).toBe(false);
   });
 
   it('toggle đọc công tắc mỗi lần', async () => {
@@ -225,12 +233,46 @@ describe('PermissionsService.effectiveFor', () => {
 });
 
 describe('PermissionsService.loadAuthUser (dùng cho resolver đăng nhập #22228)', () => {
-  const row = (status: string) => ({
+  const row = (status: string, lockDate: Date | null = null) => ({
     id: 'u-1',
     role: 'area_admin',
     facilityId: 'ao-r1',
     status,
+    lockDate,
     facility: { regionId: R1 },
+  });
+  /** Cột DATE của Prisma: nửa đêm UTC của ngày đó. */
+  const date = (ymd: string) => new Date(`${ymd}T00:00:00Z`);
+
+  describe('ngày khóa (lockDate) theo ngày Nhật (Asia/Tokyo)', () => {
+    // 2026-12-16 15:30 UTC = 2026-12-17 00:30 giờ Tokyo → "hôm nay" là 2026-12-17.
+    beforeEach(() => {
+      jest.useFakeTimers({ now: new Date('2026-12-16T15:30:00Z') });
+    });
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it.each([
+      ['hôm qua', '2026-12-16', null],
+      ['hôm nay (ngày Tokyo, dù UTC còn là hôm trước)', '2026-12-17', null],
+    ])('lockDate %s → null', async (_label, ymd) => {
+      const { service, userFindUnique } = setup();
+      userFindUnique.mockResolvedValue(row('active', date(ymd)));
+      expect(await service.loadAuthUser('u-1')).toBeNull();
+    });
+
+    it('lockDate ngày mai → vẫn đăng nhập được', async () => {
+      const { service, userFindUnique } = setup();
+      userFindUnique.mockResolvedValue(row('active', date('2026-12-18')));
+      expect(await service.loadAuthUser('u-1')).toMatchObject({ id: 'u-1' });
+    });
+
+    it('không có lockDate → vẫn đăng nhập được', async () => {
+      const { service, userFindUnique } = setup();
+      userFindUnique.mockResolvedValue(row('active', null));
+      expect(await service.loadAuthUser('u-1')).toMatchObject({ id: 'u-1' });
+    });
   });
 
   it('người dùng active → AuthUser có khu vực của cơ sở', async () => {

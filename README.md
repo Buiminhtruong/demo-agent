@@ -61,7 +61,7 @@ Hiện chưa có mật khẩu: chức năng đăng nhập sẽ làm ở ticket s
 
 ## 5. Phân quyền
 
-- Bảng quyền (9 quyền × 4 vai trò, phạm vi `all` / `region` / `facility` / `none` / `toggle`) nằm ở `shared/src/permissions/permission-matrix.ts` — một nguồn cho máy chủ và màn A-06.
+- Bảng quyền (9 quyền × 4 vai trò, phạm vi `all` / `region` / `facility` / `none` / `toggle`) nằm ở `shared/src/permissions/permission-matrix.ts` — một nguồn cho máy chủ và màn A-06. Nhãn tiếng Nhật của từng quyền ở `frontend/src/i18n/ja.json` (`permissions.actions.*`, lấy bằng `permissionLabel()`).
 - Máy chủ **từ chối mặc định**: guard toàn cục (`backend/src/permissions/`) chặn mọi route không gắn `@Public()` khi chưa xác thực (401 `UNAUTHORIZED`). Route quản trị gắn `@RequirePermission('...')` (thiếu quyền → 403 `FORBIDDEN`). Kiểm theo đối tượng cụ thể (khu vực / cơ sở) thì service của tính năng gọi `PermissionsService.can(user, action, target)`.
 - Chỉ `GET /health` là `@Public()`. **Chưa có đăng nhập** nên hiện mọi API khác đều trả 401 cho tới #22228 (resolver danh tính mặc định luôn trả `null`).
 - Công tắc "cho phép nhân viên tạo nhóm" lưu ở bảng `app_settings` (mặc định tắt), chỉ `hq_admin` đổi được (`PUT /admin/settings/staff-group-creation`), có tác dụng ngay. Xem bảng quyền: `GET /admin/permissions`; quyền của mình: `GET /me/permissions`.
