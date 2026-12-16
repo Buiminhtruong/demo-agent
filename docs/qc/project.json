@@ -1,0 +1,10 @@
+{
+  "project": "Shisetsu Talk",
+  "environment": "Trang test: chưa có link (làm ở #22234) — Chrome máy tính, app trên điện thoại Android/iPhone. Dữ liệu mẫu do người đưa code lên tạo.",
+  "accounts": [
+    "T-HQ-01 — quản trị trụ sở (本社)",
+    "T-AREA-01 — quản trị khu vực R-01 北海道エリア (văn phòng AO-01)",
+    "T-FAC-01 — trưởng cơ sở F-TEST-01 (khu vực R-01)",
+    "T-STAFF-01 — nhân viên cơ sở F-TEST-01, không có email"
+  ]
+}

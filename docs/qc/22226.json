@@ -2,70 +2,36 @@
   "ticket": 22226,
   "title": "Phân quyền theo vai trò",
   "url": "http://redmine-ureru.jv-it.com.vn/issues/22226",
-  "branch": "feature_22226",
-  "environment": "Máy lập trình viên (Node.js 20.12+, Docker Desktop) chạy theo README. Trang test: chưa có link (#22234). Chưa có đăng nhập (#22228) và chưa có màn quản trị A-06 — các case dưới kiểm bằng test tự động gọi máy chủ qua HTTP thật; kiểm tay khi có đăng nhập và màn A-06.",
-  "accounts": [
-    "T-HQ-01 — quản trị trụ sở (本社)",
-    "T-AREA-01 — quản trị khu vực (văn phòng khu vực AO-01)",
-    "T-FAC-01 — trưởng cơ sở F-TEST-01",
-    "T-STAFF-01 — nhân viên cơ sở F-TEST-01"
-  ],
-  "requirements": [
-    { "id": "XK-1", "text": "Nhân viên không gọi được các chức năng quản trị, kể cả khi tự gửi yêu cầu bỏ qua giao diện." },
-    { "id": "XK-2", "text": "Công tắc \"cho phép nhân viên tạo nhóm\" bật/tắt có tác dụng ngay." },
-    { "id": "XK-3", "text": "Bảng quyền khớp màn A-06." }
-  ],
-  "cases": [
+  "parent": { "ticket": 22222, "title": "P1 Nền tảng" },
+  "manual": false,
+  "criteria": [
     {
-      "id": "TC-22226-01", "req": ["XK-1"], "type": "Quyền", "priority": "Cao",
-      "precondition": "Đã nạp dữ liệu mẫu.",
-      "steps": ["Dùng T-STAFF-01 gửi thẳng yêu cầu xem bảng quyền quản trị (không qua giao diện)", "Dùng T-STAFF-01 gửi thẳng yêu cầu bật công tắc cho phép nhân viên tạo nhóm"],
-      "expected": "Cả 2 yêu cầu bị từ chối (403, mã lỗi FORBIDDEN); công tắc không đổi.",
-      "auto": "backend/test/permissions.e2e-spec.ts"
+      "id": "AC-1",
+      "text": "Nhân viên không gọi được các chức năng quản trị, kể cả khi tự gửi yêu cầu bỏ qua giao diện.",
+      "auto": [
+        "Nhân viên xem bảng quyền hoặc đổi công tắc: bị từ chối, công tắc không đổi",
+        "Chưa login gọi chức năng quản trị: bị từ chối",
+        "Quản trị khu vực, trưởng cơ sở không đổi được công tắc nhưng vẫn xem được bảng quyền",
+        "Quyền theo phạm vi: trong phạm vi được, ngoài phạm vi bị từ chối"
+      ],
+      "later": { "ticket": 22278, "title": "Phân quyền", "screen": "A-06 Phân quyền (login T-STAFF-01 thì không vào được màn quản trị)" }
     },
     {
-      "id": "TC-22226-02", "req": ["XK-1"], "type": "Quyền", "priority": "Cao",
-      "steps": ["Gửi yêu cầu tới chức năng quản trị mà không đăng nhập"],
-      "expected": "Bị từ chối (401, mã lỗi UNAUTHORIZED).",
-      "auto": "backend/test/permissions.e2e-spec.ts"
+      "id": "AC-2",
+      "text": "Công tắc \"cho phép nhân viên tạo nhóm\" bật/tắt có tác dụng ngay.",
+      "auto": [
+        "Bật công tắc thì nhân viên có quyền tạo nhóm ngay, không cần login lại",
+        "Tắt công tắc thì nhân viên mất quyền ngay; trưởng cơ sở vẫn tạo nhóm được",
+        "Giá trị công tắc không hợp lệ: bị từ chối, giữ giá trị cũ"
+      ],
+      "later": { "ticket": 22278, "title": "Phân quyền", "screen": "A-06 Phân quyền (công tắc + \"Lưu thay đổi\")" }
     },
     {
-      "id": "TC-22226-03", "req": ["XK-1"], "type": "Quyền", "priority": "Trung bình",
-      "steps": ["Dùng T-AREA-01 và T-FAC-01 gửi yêu cầu bật/tắt công tắc tạo nhóm"],
-      "expected": "Bị từ chối (403): chỉ quản trị trụ sở được đổi cài đặt; hai vai trò này vẫn xem được bảng quyền.",
-      "auto": "backend/test/permissions.e2e-spec.ts"
-    },
-    {
-      "id": "TC-22226-04", "req": ["XK-1"], "type": "Quyền", "priority": "Cao",
-      "steps": ["Kiểm từng quyền theo phạm vi: quản trị khu vực thao tác tài khoản ở cơ sở trong / ngoài khu vực mình; trưởng cơ sở thao tác tài khoản ở cơ sở mình / cơ sở khác"],
-      "expected": "Trong phạm vi: được. Ngoài phạm vi: bị từ chối.",
-      "auto": "backend/src/permissions/permissions.service.spec.ts"
-    },
-    {
-      "id": "TC-22226-05", "req": ["XK-2"], "type": "Luồng chính", "priority": "Cao",
-      "precondition": "Công tắc đang tắt (mặc định).",
-      "steps": ["T-STAFF-01 xem quyền của mình", "T-HQ-01 bật công tắc cho phép nhân viên tạo nhóm", "T-STAFF-01 xem lại quyền của mình ngay (không đăng nhập lại, không khởi động lại máy chủ)"],
-      "expected": "Lần 1: không có quyền tạo nhóm. Lần 2: có quyền tạo nhóm trong cơ sở mình.",
-      "auto": "backend/test/permissions.e2e-spec.ts"
-    },
-    {
-      "id": "TC-22226-06", "req": ["XK-2"], "type": "Trạng thái", "priority": "Cao",
-      "precondition": "Làm TC-22226-05 trước (công tắc đang bật).",
-      "steps": ["T-HQ-01 tắt công tắc", "T-STAFF-01 xem lại quyền của mình ngay"],
-      "expected": "Không còn quyền tạo nhóm; trưởng cơ sở vẫn tạo nhóm được (không phụ thuộc công tắc).",
-      "auto": "backend/test/permissions.e2e-spec.ts"
-    },
-    {
-      "id": "TC-22226-07", "req": ["XK-2"], "type": "Nhập sai", "priority": "Trung bình",
-      "steps": ["T-HQ-01 gửi yêu cầu đổi công tắc với giá trị không phải bật/tắt (vd chữ \"yes\" hoặc bỏ trống)"],
-      "expected": "Bị từ chối (400, mã lỗi VALIDATION); công tắc giữ giá trị cũ.",
-      "auto": "backend/test/permissions.e2e-spec.ts"
-    },
-    {
-      "id": "TC-22226-08", "req": ["XK-3"], "type": "Luồng chính", "priority": "Cao",
-      "steps": ["T-HQ-01 xem bảng quyền", "So từng dòng với bảng quyền A-06 trong kế hoạch (mục C4)"],
-      "expected": "Đủ 9 quyền × 4 vai trò, đúng phạm vi: chat cả 4 vai trò; tạo nhóm trong cơ sở: trụ sở, khu vực, trưởng cơ sở, nhân viên khi công tắc bật; tạo nhóm liên cơ sở: trụ sở, khu vực (trong khu vực); đăng bảng tin cơ sở mình: 3 vai trò quản trị; đăng bảng tin toàn bộ/cả khu vực: trụ sở, khu vực (trong khu vực); thêm/khóa tài khoản và xóa nhóm/bài người khác: trụ sở, khu vực (trong khu vực), trưởng cơ sở (cơ sở mình); CSV và cài đặt: chỉ trụ sở; xem nhật ký: trụ sở, khu vực (trong khu vực). Có kèm trạng thái công tắc.",
-      "auto": "shared/src/permissions/permission-matrix.test.ts"
+      "id": "AC-3",
+      "text": "Bảng quyền khớp màn A-06.",
+      "auto": ["Bảng quyền đủ 9 quyền × 4 vai trò, đúng phạm vi như kế hoạch"],
+      "later": { "ticket": 22278, "title": "Phân quyền", "screen": "A-06 Phân quyền" }
     }
-  ]
+  ],
+  "cases": []
 }
