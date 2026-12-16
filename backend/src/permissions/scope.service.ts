@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PERMISSION_MATRIX, PermissionAction, PermissionScope } from '@shisetsu/shared';
 import type { AuthUser, PermissionTarget } from './current-user';
@@ -8,7 +8,7 @@ import { SettingsService } from './settings.service';
 /**
  * Phạm vi khu vực / cơ sở dùng chung cho mọi đối tượng gắn với một cơ sở (nhân viên, nhóm, bài...).
  * - `facilityWhere`: bộ lọc Prisma cho DANH SÁCH (lọc ở câu truy vấn).
- * - `assertCan`: kiểm MỘT đối tượng theo `facilityId` của nó; ngoài phạm vi → 404.
+ * - `assertCan`: kiểm MỘT đối tượng theo `facilityId` của nó; không có quyền → 403, ngoài phạm vi → 404.
  */
 @Injectable()
 export class ScopeService {
@@ -41,12 +41,20 @@ export class ScopeService {
     }
   }
 
-  /** Không được làm `action` trên đối tượng → 404 NOT_FOUND (không lộ là đối tượng có tồn tại). */
+  /**
+   * Kiểm một đối tượng:
+   * - không có quyền `action` ở bất kỳ phạm vi nào (vd staff xóa bài người khác, công tắc tắt) →
+   *   403 FORBIDDEN;
+   * - có quyền nhưng đối tượng ngoài phạm vi → 404 NOT_FOUND (không lộ là đối tượng có tồn tại).
+   */
   async assertCan(
     user: AuthUser,
     action: PermissionAction,
     target: PermissionTarget,
   ): Promise<void> {
+    if (!(await this.permissions.hasAction(user, action))) {
+      throw new ForbiddenException('Permission denied');
+    }
     if (!(await this.permissions.can(user, action, target))) {
       throw new NotFoundException('Not found');
     }

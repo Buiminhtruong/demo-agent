@@ -79,6 +79,15 @@ const ADMIN_USER_SELECT = {
 
 type AdminUserRecord = Prisma.UserGetPayload<{ select: typeof ADMIN_USER_SELECT }>;
 
+/** Vai trò mà actor được khóa/mở: hq_admin → mọi vai trò; còn lại → chỉ vai trò thấp hơn mình. */
+function lockableRoles(actorRole: Role): Role[] {
+  const all = Object.keys(ROLE_RANK) as Role[];
+  if (actorRole === 'hq_admin') return all;
+  const rank = ROLE_RANK[actorRole];
+  if (rank === undefined) return [];
+  return all.filter((r) => ROLE_RANK[r] < rank);
+}
+
 function toAdminRow(u: AdminUserRecord): AdminUserRow {
   return {
     id: u.id,
@@ -166,24 +175,31 @@ export class UsersService {
    * Khóa (`locked`) / mở khóa (`active`) một nhân viên.
    * 403 không có quyền; 404 ngoài phạm vi / không tồn tại / vai trò bằng hoặc cao hơn actor (trừ
    * hq_admin); 400 SELF_LOCK khi tự thao tác chính mình; 400 RETIRED khi người đó đã nghỉ việc.
+   * Câu ghi tự mang lại mọi điều kiện (phạm vi, chưa nghỉ, vai trò được phép): đối tượng đổi giữa lúc
+   * đọc và lúc ghi → 0 dòng → 404, không ghi gì.
    */
   async setLocked(actor: AuthUser, userId: string, locked: boolean): Promise<AdminUserRow> {
     const facilityScope = await this.manageScope(actor);
     if (typeof locked !== 'boolean') throw new BadRequestException('Invalid fields: locked');
     if (userId === actor.id) throw new BadRequestException(USER_ERRORS.SELF_LOCK);
 
+    // Đọc trước chỉ để trả lỗi rõ (404 / RETIRED); quyết định thật nằm ở điều kiện của câu ghi.
     const target = await this.findInScope(facilityScope, userId);
-    if (actor.role !== 'hq_admin' && !(ROLE_RANK[target.role] < ROLE_RANK[actor.role])) {
-      throw new NotFoundException('Not found');
-    }
+    const allowedRoles = lockableRoles(actor.role);
+    if (!allowedRoles.includes(target.role)) throw new NotFoundException('Not found');
     if (target.status === 'retired') throw new BadRequestException(USER_ERRORS.RETIRED);
 
-    const updated = await this.prisma.user.update({
-      where: { id: target.id },
+    const { count } = await this.prisma.user.updateMany({
+      where: {
+        id: target.id,
+        facility: { is: facilityScope },
+        status: { not: 'retired' },
+        role: { in: allowedRoles },
+      },
       data: { status: locked ? 'locked' : 'active' },
-      select: ADMIN_USER_SELECT,
     });
-    return toAdminRow(updated);
+    if (count === 0) throw new NotFoundException('Not found');
+    return toAdminRow(await this.findInScope(facilityScope, target.id));
   }
 
   /** Phạm vi cơ sở của quyền quản lý tài khoản; không có ở đâu cả → 403. */

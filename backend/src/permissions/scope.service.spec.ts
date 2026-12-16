@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { PERMISSION_ACTIONS } from '@shisetsu/shared';
 import type { PrismaService } from '../common/prisma/prisma.service';
 import type { AuthUser } from './current-user';
@@ -147,9 +147,29 @@ describe('ScopeService.assertCan — bộ lọc dùng chung cho nhóm/bài (đ�
     ).resolves.toBeUndefined();
   });
 
-  it('staff không có quyền → 404', async () => {
+  it('không có quyền ở bất kỳ phạm vi nào → 403 Forbidden (không phải 404), kể cả đối tượng cơ sở mình', async () => {
+    const { scope } = setup();
     await expect(
-      setup().scope.assertCan(staff, 'content.delete_others', { facilityId: 'care-r1-a' }),
+      scope.assertCan(staff, 'content.delete_others', { facilityId: 'care-r1-a' }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      scope.assertCan(area, 'system.manage', { facilityId: 'care-r1-b' }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('toggle: công tắc tắt → 403; bật nhưng cơ sở khác → 404', async () => {
+    await expect(
+      setup(false).scope.assertCan(staff, 'group.create_facility', { facilityId: 'care-r1-a' }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      setup(true).scope.assertCan(staff, 'group.create_facility', { facilityId: 'care-r1-b' }),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('vai trò lạ → 403', async () => {
+    const weird = { ...staff, role: 'super_admin' } as unknown as AuthUser;
+    await expect(
+      setup().scope.assertCan(weird, 'chat.use', { facilityId: 'care-r1-a' }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

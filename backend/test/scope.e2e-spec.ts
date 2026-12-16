@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { PrismaClient, UserStatus } from '@prisma/client';
 import { seed } from '../prisma/seed';
 import { AppModule } from '../src/app.module';
+import { PrismaService } from '../src/common/prisma/prisma.service';
 import type { AuthUser } from '../src/permissions/current-user';
 import { PermissionsService } from '../src/permissions/permissions.service';
 import { UsersService } from '../src/users/users.service';
@@ -24,6 +25,8 @@ describe('Phạm vi khu vực / cơ sở cho quản trị nhân viên (DB test t
   const prisma = new PrismaClient({ datasourceUrl: process.env.DATABASE_URL });
   let users: UsersService;
   let permissions: PermissionsService;
+  /** PrismaService của app (để chen một thay đổi vào giữa lúc service đọc và lúc ghi). */
+  let appPrisma: PrismaService;
   /** Người bị đổi trạng thái trong test → trả về trạng thái cũ sau mỗi test. */
   const touched = new Map<string, UserStatus>();
 
@@ -78,6 +81,7 @@ describe('Phạm vi khu vực / cơ sở cho quản trị nhân viên (DB test t
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     users = moduleRef.get(UsersService);
     permissions = moduleRef.get(PermissionsService);
+    appPrisma = moduleRef.get(PrismaService);
   }, 120_000);
 
   afterEach(async () => {
@@ -189,6 +193,31 @@ describe('Phạm vi khu vực / cơ sở cho quản trị nhân viên (DB test t
       const target = await staffOf('F-TEST-02');
       expect((await httpErrorOf(users.setLocked(me, target.id, true))).status).toBe(404);
       expect(await statusOf(target.id)).toBe('active');
+    });
+
+    it('nhân viên bị chuyển sang F-TEST-02 ngay sau lúc đọc, trước lúc ghi → 404, không bị khóa', async () => {
+      const me = await actor('T-FAC-01');
+      const target = await staffOf('F-TEST-01', ['T-STAFF-01']);
+      const f2 = await prisma.facility.findUniqueOrThrow({ where: { code: 'F-TEST-02' } });
+      const realFindFirst = appPrisma.user.findFirst.bind(appPrisma.user);
+      const spy = jest.spyOn(appPrisma.user, 'findFirst').mockImplementationOnce((async (
+        args: Parameters<typeof realFindFirst>[0],
+      ) => {
+        const row = await realFindFirst(args);
+        // Người khác chuyển cơ sở cho nhân viên này giữa lúc service đọc và lúc ghi.
+        await prisma.user.update({ where: { id: target.id }, data: { facilityId: f2.id } });
+        return row;
+      }) as unknown as typeof appPrisma.user.findFirst);
+      try {
+        expect((await httpErrorOf(users.setLocked(me, target.id, true))).status).toBe(404);
+        expect(await statusOf(target.id)).toBe('active');
+      } finally {
+        spy.mockRestore();
+        await prisma.user.update({
+          where: { id: target.id },
+          data: { facilityId: target.facilityId },
+        });
+      }
     });
 
     it('tự khóa chính mình → 400 SELF_LOCK', async () => {

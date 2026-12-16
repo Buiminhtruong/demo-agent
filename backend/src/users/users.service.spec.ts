@@ -186,18 +186,24 @@ function targetRow(role: Role, status = 'active') {
   };
 }
 
-function makeAdminService(found: unknown = targetRow('staff')) {
-  const update = jest.fn(async ({ data }: { data: { status: string } }) => ({
-    ...(found as object),
-    status: data.status,
-  }));
+/**
+ * Prisma giả: `findFirst` trả `found` (sau khi ghi thành công thì trả trạng thái mới);
+ * `updateMany` trả `{ count: writeCount }` (0 = điều kiện ghi không còn đúng).
+ */
+function makeAdminService(found: unknown = targetRow('staff'), writeCount = 1) {
+  let current = found as Record<string, unknown> | null;
+  const updateMany = jest.fn(async ({ data }: { where: unknown; data: { status: string } }) => {
+    if (writeCount > 0 && current) current = { ...current, status: data.status };
+    return { count: writeCount };
+  });
   const prisma = {
     facility: { findUnique: jest.fn(), findFirst: jest.fn() },
     user: {
-      findFirst: jest.fn().mockResolvedValue(found),
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      findFirst: jest.fn(async (_args: { where: unknown }) => current),
       findMany: jest.fn().mockResolvedValue([]),
       count: jest.fn().mockResolvedValue(0),
-      update,
+      updateMany,
     },
     $transaction: jest.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
   };
@@ -220,9 +226,7 @@ describe('UsersService.setLocked — quy tắc khóa/mở khóa', () => {
   it('khóa người trong phạm vi → status locked, trả dòng quản trị (có mã/tên cơ sở)', async () => {
     const { service, prisma } = makeAdminService();
     const row = await service.setLocked(manager, TARGET_ID, true);
-    expect(prisma.user.update).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: TARGET_ID }, data: { status: 'locked' } }),
-    );
+    expect(prisma.user.updateMany.mock.calls[0][0].data).toEqual({ status: 'locked' });
     expect(row).toEqual({
       id: TARGET_ID,
       employeeCode: 'S-00001',
@@ -239,7 +243,7 @@ describe('UsersService.setLocked — quy tắc khóa/mở khóa', () => {
   it('mở khóa người đang khóa → status active', async () => {
     const { service, prisma } = makeAdminService(targetRow('staff', 'locked'));
     await service.setLocked(manager, TARGET_ID, false);
-    expect(prisma.user.update.mock.calls[0][0].data).toEqual({ status: 'active' });
+    expect(prisma.user.updateMany.mock.calls[0][0].data).toEqual({ status: 'active' });
   });
 
   it('tìm người bị thao tác kèm bộ lọc phạm vi của actor (lọc ở câu truy vấn)', async () => {
@@ -251,12 +255,39 @@ describe('UsersService.setLocked — quy tắc khóa/mở khóa', () => {
     });
   });
 
+  it.each<[string, AuthUser, Role[]]>([
+    ['area_admin', area, ['facility_manager', 'staff']],
+    ['facility_manager', manager, ['staff']],
+    ['hq_admin', hq, ['hq_admin', 'area_admin', 'facility_manager', 'staff']],
+  ])(
+    'câu ghi (%s) tự mang điều kiện: id + phạm vi + chưa nghỉ + vai trò được phép',
+    async (_label, actor, roles) => {
+      const { service, prisma } = makeAdminService(targetRow('staff'));
+      const scope = await makeScope({}).facilityWhere(actor, 'account.manage');
+      await service.setLocked(actor, TARGET_ID, true);
+      expect(prisma.user.updateMany.mock.calls[0][0].where).toEqual({
+        id: TARGET_ID,
+        facility: { is: scope },
+        status: { not: 'retired' },
+        role: { in: roles },
+      });
+    },
+  );
+
+  it('đối tượng đổi (chuyển cơ sở / nghỉ) giữa lúc đọc và lúc ghi → câu ghi 0 dòng → 404', async () => {
+    const { service, prisma } = makeAdminService(targetRow('staff'), 0);
+    await expect(service.setLocked(area, TARGET_ID, true)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(prisma.user.updateMany).toHaveBeenCalledTimes(1);
+  });
+
   it('tự khóa chính mình → 400 SELF_LOCK, không đụng DB', async () => {
     const { service, prisma } = makeAdminService();
     const err = await rejectionOf(service.setLocked(manager, manager.id, true));
     expect(err).toBeInstanceOf(BadRequestException);
     expect((err as BadRequestException).message).toBe('SELF_LOCK');
-    expect(prisma.user.update).not.toHaveBeenCalled();
+    expect(prisma.user.updateMany).not.toHaveBeenCalled();
   });
 
   it('staff (không có account.manage) → 403', async () => {
@@ -272,7 +303,7 @@ describe('UsersService.setLocked — quy tắc khóa/mở khóa', () => {
     await expect(service.setLocked(area, TARGET_ID, true)).rejects.toBeInstanceOf(
       NotFoundException,
     );
-    expect(prisma.user.update).not.toHaveBeenCalled();
+    expect(prisma.user.updateMany).not.toHaveBeenCalled();
   });
 
   it('userId không phải uuid → 404, không truy vấn DB', async () => {
@@ -301,7 +332,7 @@ describe('UsersService.setLocked — quy tắc khóa/mở khóa', () => {
       await expect(p).resolves.toMatchObject({ status: 'locked' });
     } else {
       await expect(p).rejects.toBeInstanceOf(NotFoundException);
-      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(prisma.user.updateMany).not.toHaveBeenCalled();
     }
   });
 
@@ -312,7 +343,7 @@ describe('UsersService.setLocked — quy tắc khóa/mở khóa', () => {
       const err = await rejectionOf(service.setLocked(hq, TARGET_ID, locked));
       expect(err).toBeInstanceOf(BadRequestException);
       expect((err as BadRequestException).message).toBe('RETIRED');
-      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(prisma.user.updateMany).not.toHaveBeenCalled();
     },
   );
 });
