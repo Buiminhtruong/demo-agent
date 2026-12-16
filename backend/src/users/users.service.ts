@@ -1,8 +1,21 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma, User } from '@prisma/client';
-import { FacilityType, Role, userInputSchema } from '@shisetsu/shared';
-import type { z } from 'zod';
+import {
+  adminUserQuerySchema,
+  FacilityType,
+  Role,
+  userInputSchema,
+  UserStatus,
+} from '@shisetsu/shared';
+import { z } from 'zod';
 import { PrismaService } from '../common/prisma/prisma.service';
+import type { AuthUser } from '../permissions/current-user';
+import { ScopeService } from '../permissions/scope.service';
 
 /** Vai trò ↔ loại cơ sở được phép (staff ở mọi loại). */
 const ALLOWED_FACILITY_TYPES: Record<Role, readonly FacilityType[]> = {
@@ -19,7 +32,68 @@ export const USER_ERRORS = {
   ROLE_FACILITY_MISMATCH: 'ROLE_FACILITY_MISMATCH',
   DUPLICATE: 'DUPLICATE',
   CONSTRAINT_VIOLATION: 'CONSTRAINT_VIOLATION',
+  /** Tự khóa / mở khóa chính mình. */
+  SELF_LOCK: 'SELF_LOCK',
+  /** Người đã nghỉ việc: không khóa / mở khóa được. */
+  RETIRED: 'RETIRED',
 } as const;
+
+/** Thứ bậc vai trò (số lớn = cao hơn) cho thao tác khóa. */
+const ROLE_RANK: Record<Role, number> = {
+  hq_admin: 4,
+  area_admin: 3,
+  facility_manager: 2,
+  staff: 1,
+};
+
+/** Một dòng nhân viên trên màn quản trị (A-03/A-04). */
+export interface AdminUserRow {
+  id: string;
+  employeeCode: string;
+  name: string;
+  role: Role;
+  status: UserStatus;
+  facilityId: string;
+  facilityCode: string;
+  facilityName: string;
+  email: string | null;
+}
+
+export interface AdminUserPage {
+  items: AdminUserRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+const ADMIN_USER_SELECT = {
+  id: true,
+  employeeCode: true,
+  name: true,
+  role: true,
+  status: true,
+  facilityId: true,
+  email: true,
+  facility: { select: { code: true, name: true } },
+} satisfies Prisma.UserSelect;
+
+type AdminUserRecord = Prisma.UserGetPayload<{ select: typeof ADMIN_USER_SELECT }>;
+
+function toAdminRow(u: AdminUserRecord): AdminUserRow {
+  return {
+    id: u.id,
+    employeeCode: u.employeeCode,
+    name: u.name,
+    role: u.role,
+    status: u.status,
+    facilityId: u.facilityId,
+    facilityCode: u.facility.code,
+    facilityName: u.facility.name,
+    email: u.email,
+  };
+}
+
+const uuidSchema = z.uuid();
 
 /** Chỉ liệt kê trường + loại lỗi, không đưa giá trị người dùng nhập vào message. */
 function describeIssues(issues: z.core.$ZodIssue[]): string {
@@ -41,7 +115,97 @@ export function isCheckViolation(err: unknown): boolean {
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly scope: ScopeService,
+  ) {}
+
+  /**
+   * Danh sách nhân viên trong phạm vi `account.manage` của actor, sắp theo mã NV, chia trang (≤ 50).
+   * Không có quyền → 403; query sai → 400; lọc theo cơ sở ngoài phạm vi → 404.
+   */
+  async listForAdmin(actor: AuthUser, query: unknown): Promise<AdminUserPage> {
+    const facilityScope = await this.manageScope(actor);
+    const parsed = adminUserQuerySchema.safeParse(query);
+    if (!parsed.success) throw new BadRequestException(describeIssues(parsed.error.issues));
+    const { facilityId, status, page, pageSize } = parsed.data;
+
+    if (facilityId) {
+      const facility = await this.prisma.facility.findFirst({
+        where: { AND: [facilityScope, { id: facilityId }] },
+        select: { id: true },
+      });
+      if (!facility) throw new NotFoundException('Not found');
+    }
+
+    const where: Prisma.UserWhereInput = {
+      facility: { is: facilityScope },
+      ...(facilityId ? { facilityId } : {}),
+      ...(status ? { status } : {}),
+    };
+    const [total, rows] = await this.prisma.$transaction([
+      this.prisma.user.count({ where }),
+      this.prisma.user.findMany({
+        where,
+        select: ADMIN_USER_SELECT,
+        orderBy: { employeeCode: 'asc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+    ]);
+    return { items: rows.map(toAdminRow), total, page, pageSize };
+  }
+
+  /** Chi tiết một nhân viên; ngoài phạm vi hoặc không tồn tại → 404; không có quyền → 403. */
+  async getForAdmin(actor: AuthUser, userId: string): Promise<AdminUserRow> {
+    const facilityScope = await this.manageScope(actor);
+    return toAdminRow(await this.findInScope(facilityScope, userId));
+  }
+
+  /**
+   * Khóa (`locked`) / mở khóa (`active`) một nhân viên.
+   * 403 không có quyền; 404 ngoài phạm vi / không tồn tại / vai trò bằng hoặc cao hơn actor (trừ
+   * hq_admin); 400 SELF_LOCK khi tự thao tác chính mình; 400 RETIRED khi người đó đã nghỉ việc.
+   */
+  async setLocked(actor: AuthUser, userId: string, locked: boolean): Promise<AdminUserRow> {
+    const facilityScope = await this.manageScope(actor);
+    if (typeof locked !== 'boolean') throw new BadRequestException('Invalid fields: locked');
+    if (userId === actor.id) throw new BadRequestException(USER_ERRORS.SELF_LOCK);
+
+    const target = await this.findInScope(facilityScope, userId);
+    if (actor.role !== 'hq_admin' && !(ROLE_RANK[target.role] < ROLE_RANK[actor.role])) {
+      throw new NotFoundException('Not found');
+    }
+    if (target.status === 'retired') throw new BadRequestException(USER_ERRORS.RETIRED);
+
+    const updated = await this.prisma.user.update({
+      where: { id: target.id },
+      data: { status: locked ? 'locked' : 'active' },
+      select: ADMIN_USER_SELECT,
+    });
+    return toAdminRow(updated);
+  }
+
+  /** Phạm vi cơ sở của quyền quản lý tài khoản; không có ở đâu cả → 403. */
+  private async manageScope(actor: AuthUser): Promise<Prisma.FacilityWhereInput> {
+    const where = await this.scope.facilityWhere(actor, 'account.manage');
+    if (!where) throw new ForbiddenException('Permission denied');
+    return where;
+  }
+
+  /** Tìm nhân viên kèm điều kiện phạm vi ngay trong câu truy vấn; id sai dạng / không thấy → 404. */
+  private async findInScope(
+    facilityScope: Prisma.FacilityWhereInput,
+    userId: string,
+  ): Promise<AdminUserRecord> {
+    if (!uuidSchema.safeParse(userId).success) throw new NotFoundException('Not found');
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, facility: { is: facilityScope } },
+      select: ADMIN_USER_SELECT,
+    });
+    if (!user) throw new NotFoundException('Not found');
+    return user;
+  }
 
   /** Tạo một nhân viên: kiểm dữ liệu nhập + quy tắc vai trò ↔ loại cơ sở; lỗi dữ liệu → BadRequest (VALIDATION). */
   async create(input: unknown): Promise<User> {

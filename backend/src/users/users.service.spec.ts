@@ -1,16 +1,31 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import type { Role } from '@shisetsu/shared';
 import { PrismaService } from '../common/prisma/prisma.service';
+import type { AuthUser } from '../permissions/current-user';
+import { PermissionsService } from '../permissions/permissions.service';
+import { ScopeService } from '../permissions/scope.service';
+import type { SettingsService } from '../permissions/settings.service';
 import { UsersService } from './users.service';
 
 const careFacility = { id: 'fac-care', code: 'F-TEST-01', type: 'care', status: 'active' };
+
+/** ScopeService thật (chỉ đọc bảng quyền), công tắc tắt. */
+function makeScope(prisma: unknown): ScopeService {
+  const settings = { getStaffCanCreateGroup: async () => false } as unknown as SettingsService;
+  const permissions = new PermissionsService(prisma as PrismaService, settings);
+  return new ScopeService(permissions, settings);
+}
 
 function makeService(facility: unknown = careFacility, create = jest.fn()) {
   const prisma = {
     facility: { findUnique: jest.fn().mockResolvedValue(facility) },
     user: { create },
   };
-  return { service: new UsersService(prisma as unknown as PrismaService), prisma };
+  return {
+    service: new UsersService(prisma as unknown as PrismaService, makeScope(prisma)),
+    prisma,
+  };
 }
 
 const staffInput = {
@@ -133,5 +148,252 @@ describe('UsersService.create', () => {
     const boom = new Error('connection lost');
     const { service } = makeService(careFacility, jest.fn().mockRejectedValue(boom));
     await expect(service.create(staffInput)).rejects.toBe(boom);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Quản trị nhân viên theo phạm vi (#22227)
+// ---------------------------------------------------------------------------
+
+const R1 = 'region-1';
+const hq: AuthUser = { id: 'u-hq', role: 'hq_admin', facilityId: 'hq-fac', regionId: null };
+const area: AuthUser = { id: 'u-area', role: 'area_admin', facilityId: 'ao-r1', regionId: R1 };
+const manager: AuthUser = {
+  id: 'u-fac',
+  role: 'facility_manager',
+  facilityId: 'care-r1-a',
+  regionId: R1,
+};
+const staffActor: AuthUser = {
+  id: 'u-staff',
+  role: 'staff',
+  facilityId: 'care-r1-a',
+  regionId: R1,
+};
+
+const TARGET_ID = '3f2b8c1e-4a5d-4e6f-9a7b-1c2d3e4f5a6b';
+
+function targetRow(role: Role, status = 'active') {
+  return {
+    id: TARGET_ID,
+    employeeCode: 'S-00001',
+    name: '山田 花子',
+    role,
+    status,
+    facilityId: 'care-r1-a',
+    email: null,
+    facility: { code: 'F-TEST-01', name: 'テスト施設' },
+  };
+}
+
+function makeAdminService(found: unknown = targetRow('staff')) {
+  const update = jest.fn(async ({ data }: { data: { status: string } }) => ({
+    ...(found as object),
+    status: data.status,
+  }));
+  const prisma = {
+    facility: { findUnique: jest.fn(), findFirst: jest.fn() },
+    user: {
+      findFirst: jest.fn().mockResolvedValue(found),
+      findMany: jest.fn().mockResolvedValue([]),
+      count: jest.fn().mockResolvedValue(0),
+      update,
+    },
+    $transaction: jest.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
+  };
+  return {
+    service: new UsersService(prisma as unknown as PrismaService, makeScope(prisma)),
+    prisma,
+  };
+}
+
+async function rejectionOf(p: Promise<unknown>): Promise<unknown> {
+  return p.then(
+    () => {
+      throw new Error('expected rejection');
+    },
+    (e: unknown) => e,
+  );
+}
+
+describe('UsersService.setLocked — quy tắc khóa/mở khóa', () => {
+  it('khóa người trong phạm vi → status locked, trả dòng quản trị (có mã/tên cơ sở)', async () => {
+    const { service, prisma } = makeAdminService();
+    const row = await service.setLocked(manager, TARGET_ID, true);
+    expect(prisma.user.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: TARGET_ID }, data: { status: 'locked' } }),
+    );
+    expect(row).toEqual({
+      id: TARGET_ID,
+      employeeCode: 'S-00001',
+      name: '山田 花子',
+      role: 'staff',
+      status: 'locked',
+      facilityId: 'care-r1-a',
+      facilityCode: 'F-TEST-01',
+      facilityName: 'テスト施設',
+      email: null,
+    });
+  });
+
+  it('mở khóa người đang khóa → status active', async () => {
+    const { service, prisma } = makeAdminService(targetRow('staff', 'locked'));
+    await service.setLocked(manager, TARGET_ID, false);
+    expect(prisma.user.update.mock.calls[0][0].data).toEqual({ status: 'active' });
+  });
+
+  it('tìm người bị thao tác kèm bộ lọc phạm vi của actor (lọc ở câu truy vấn)', async () => {
+    const { service, prisma } = makeAdminService();
+    await service.setLocked(area, TARGET_ID, true);
+    expect(prisma.user.findFirst.mock.calls[0][0].where).toEqual({
+      id: TARGET_ID,
+      facility: { is: { regionId: R1 } },
+    });
+  });
+
+  it('tự khóa chính mình → 400 SELF_LOCK, không đụng DB', async () => {
+    const { service, prisma } = makeAdminService();
+    const err = await rejectionOf(service.setLocked(manager, manager.id, true));
+    expect(err).toBeInstanceOf(BadRequestException);
+    expect((err as BadRequestException).message).toBe('SELF_LOCK');
+    expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+
+  it('staff (không có account.manage) → 403', async () => {
+    const { service, prisma } = makeAdminService();
+    await expect(service.setLocked(staffActor, TARGET_ID, true)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    expect(prisma.user.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('không tìm thấy / ngoài phạm vi → 404, không cập nhật', async () => {
+    const { service, prisma } = makeAdminService(null);
+    await expect(service.setLocked(area, TARGET_ID, true)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+
+  it('userId không phải uuid → 404, không truy vấn DB', async () => {
+    const { service, prisma } = makeAdminService();
+    await expect(service.setLocked(hq, 'khong-phai-uuid', true)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(prisma.user.findFirst).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, AuthUser, Role, 'ok' | 404]>([
+    ['area_admin khóa hq_admin', area, 'hq_admin', 404],
+    ['area_admin khóa area_admin khác', area, 'area_admin', 404],
+    ['area_admin khóa facility_manager', area, 'facility_manager', 'ok'],
+    ['area_admin khóa staff', area, 'staff', 'ok'],
+    ['facility_manager khóa hq_admin', manager, 'hq_admin', 404],
+    ['facility_manager khóa area_admin', manager, 'area_admin', 404],
+    ['facility_manager khóa facility_manager khác', manager, 'facility_manager', 404],
+    ['facility_manager khóa staff', manager, 'staff', 'ok'],
+    ['hq_admin khóa hq_admin khác', hq, 'hq_admin', 'ok'],
+    ['hq_admin khóa area_admin', hq, 'area_admin', 'ok'],
+  ])('thứ bậc vai trò: %s → %s', async (_label, actor, targetRole, expected) => {
+    const { service, prisma } = makeAdminService(targetRow(targetRole));
+    const p = service.setLocked(actor, TARGET_ID, true);
+    if (expected === 'ok') {
+      await expect(p).resolves.toMatchObject({ status: 'locked' });
+    } else {
+      await expect(p).rejects.toBeInstanceOf(NotFoundException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    }
+  });
+
+  it.each([false, true])(
+    'người đã nghỉ (retired), locked=%p → 400 RETIRED, giữ nguyên',
+    async (locked) => {
+      const { service, prisma } = makeAdminService(targetRow('staff', 'retired'));
+      const err = await rejectionOf(service.setLocked(hq, TARGET_ID, locked));
+      expect(err).toBeInstanceOf(BadRequestException);
+      expect((err as BadRequestException).message).toBe('RETIRED');
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe('UsersService.getForAdmin', () => {
+  it('trong phạm vi → dòng quản trị', async () => {
+    const { service } = makeAdminService();
+    await expect(service.getForAdmin(manager, TARGET_ID)).resolves.toMatchObject({
+      id: TARGET_ID,
+      facilityCode: 'F-TEST-01',
+    });
+  });
+
+  it('ngoài phạm vi / không tồn tại / id sai → 404', async () => {
+    await expect(
+      makeAdminService(null).service.getForAdmin(area, TARGET_ID),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(makeAdminService().service.getForAdmin(area, 'x')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+
+  it('staff → 403', async () => {
+    await expect(
+      makeAdminService().service.getForAdmin(staffActor, TARGET_ID),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});
+
+describe('UsersService.listForAdmin', () => {
+  it('staff → 403 trước cả khi kiểm query', async () => {
+    const { service } = makeAdminService();
+    await expect(service.listForAdmin(staffActor, { pageSize: 999 })).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('query sai → 400 chỉ nêu tên trường, không lộ giá trị nhập', async () => {
+    const { service } = makeAdminService();
+    const err = await rejectionOf(service.listForAdmin(hq, { pageSize: '51', page: 'xyz-secret' }));
+    expect(err).toBeInstanceOf(BadRequestException);
+    const msg = (err as BadRequestException).message;
+    expect(msg).toContain('pageSize');
+    expect(msg).toContain('page');
+    expect(msg).not.toContain('xyz-secret');
+  });
+
+  it('lọc theo phạm vi + trạng thái, sắp theo mã NV, chia trang', async () => {
+    const { service, prisma } = makeAdminService();
+    prisma.user.count.mockResolvedValue(120);
+    prisma.user.findMany.mockResolvedValue([targetRow('staff')]);
+    const res = await service.listForAdmin(area, { status: 'active', page: '3', pageSize: '50' });
+    const args = prisma.user.findMany.mock.calls[0][0];
+    expect(args.where).toEqual({ facility: { is: { regionId: R1 } }, status: 'active' });
+    expect(args.orderBy).toEqual({ employeeCode: 'asc' });
+    expect(args.skip).toBe(100);
+    expect(args.take).toBe(50);
+    expect(prisma.user.count.mock.calls[0][0]).toEqual({ where: args.where });
+    expect(res).toMatchObject({ total: 120, page: 3, pageSize: 50 });
+    expect(res.items[0]).toMatchObject({ facilityCode: 'F-TEST-01', facilityName: 'テスト施設' });
+  });
+
+  it('facilityId ngoài phạm vi → 404, không truy vấn danh sách', async () => {
+    const { service, prisma } = makeAdminService();
+    prisma.facility.findFirst.mockResolvedValue(null);
+    await expect(service.listForAdmin(area, { facilityId: TARGET_ID })).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(prisma.facility.findFirst.mock.calls[0][0].where).toEqual({
+      AND: [{ regionId: R1 }, { id: TARGET_ID }],
+    });
+    expect(prisma.user.findMany).not.toHaveBeenCalled();
+  });
+
+  it('facilityId trong phạm vi → thêm điều kiện cơ sở', async () => {
+    const { service, prisma } = makeAdminService();
+    prisma.facility.findFirst.mockResolvedValue({ id: TARGET_ID });
+    await service.listForAdmin(area, { facilityId: TARGET_ID });
+    expect(prisma.user.findMany.mock.calls[0][0].where).toEqual({
+      facility: { is: { regionId: R1 } },
+      facilityId: TARGET_ID,
+    });
   });
 });
