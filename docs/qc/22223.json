@@ -48,7 +48,7 @@
     {
       "id": "TC-22223-05", "req": ["XK-2"], "type": "Luồng chính", "priority": "Cao",
       "precondition": "Cơ sở dữ liệu đang chạy theo README.",
-      "steps": ["Chạy lệnh tạo dữ liệu mẫu ghi trong README", "Mở công cụ xem dữ liệu ghi trong README (hoặc xem dòng kết quả lệnh in ra)"],
+      "steps": ["Chạy lệnh tạo dữ liệu mẫu ghi trong README", "Chạy lệnh xem dữ liệu ghi trong README (Prisma Studio), mở bảng User"],
       "expected": "Có đủ 4 tài khoản T-HQ-01, T-AREA-01, T-FAC-01, T-STAFF-01, mỗi tài khoản đúng một vai trò khác nhau, thuộc khu vực/cơ sở mẫu.",
       "auto": "backend/test/seed.e2e-spec.ts"
     },

@@ -4,14 +4,14 @@
 
 ## 1. Yêu cầu máy
 
-- Node.js 20+ (đã thử trên 24), npm 10+
+- Node.js 20.12+ (đã thử trên 24), npm 10+
 - Docker Desktop (chạy PostgreSQL và Redis)
 - Git
 - Tuỳ chọn: Android Studio (emulator) hoặc app Expo Go trên điện thoại
 
 ## 2. Cài đặt và chạy lần đầu
 
-1. Cài thư viện (chạy ở thư mục gốc): `npm install`
+1. Cài thư viện (chạy ở thư mục gốc): `npm install` — lệnh này tự build phần dùng chung `shared` (máy chủ và app cần nó). Nếu sau này đổi code trong `shared` mà máy chủ báo không tìm thấy `@shisetsu/shared` hoặc thiếu hàm mới: `npm run build -w shared`
 2. Bật cơ sở dữ liệu: `npm run db:up` (PostgreSQL cổng 5433, Redis cổng 6379)
 3. Tạo bảng: `npm run db:migrate`
 4. Nạp dữ liệu mẫu: `npm run db:seed` (chạy lại nhiều lần vẫn không trùng)
@@ -29,6 +29,7 @@ Cấu hình mặc định chạy được ngay, không cần file `.env`. Muốn
 - `npm run build` — build `shared`, `backend` và xuất bản web của `frontend` (`frontend/dist`)
 - `npm run dev:api` / `npm run dev:app` — chạy máy chủ / app
 - `npm run db:up`, `npm run db:migrate`, `npm run db:seed` — như mục 2
+- `npm run db:studio` — xem dữ liệu trong trình duyệt (Prisma Studio)
 
 ## 4. Dữ liệu mẫu
 
@@ -38,6 +39,8 @@ Cấu hình mặc định chạy được ngay, không cần file `.env`. Muốn
 - `T-AREA-01` — quản lý khu vực (`area_admin`)
 - `T-FAC-01` — quản lý cơ sở (`facility_manager`)
 - `T-STAFF-01` — nhân viên (`staff`)
+
+Xem dữ liệu bằng trình duyệt: `npm run db:studio` (mở Prisma Studio, chọn bảng `User`).
 
 Hiện chưa có mật khẩu: chức năng đăng nhập sẽ làm ở ticket sau (#22228).
 

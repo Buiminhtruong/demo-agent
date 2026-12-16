@@ -11,7 +11,8 @@
     "test:e2e": "jest --config test/jest-e2e.json --runInBand",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "db:migrate": "node scripts/prisma.mjs migrate dev",
-    "db:seed": "tsx prisma/seed.ts"
+    "db:seed": "tsx prisma/seed.ts",
+    "db:studio": "node scripts/prisma.mjs studio"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.0",
