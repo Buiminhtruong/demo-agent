@@ -1,0 +1,76 @@
+{
+  "ticket": 22223,
+  "title": "Dựng khung dự án",
+  "url": "http://redmine-ureru.jv-it.com.vn/issues/22223",
+  "branch": "feature_22223",
+  "environment": "Máy lập trình viên (Windows hoặc Mac) có Docker Desktop, Node.js 20+, trình duyệt Chrome. Trang test: chưa có link (làm ở ticket hạ tầng). Ticket này người kiểm là lập trình viên/người duyệt kỹ thuật, không phải QC dùng trang test.",
+  "accounts": [
+    "T-HQ-01 — vai quản trị trụ sở",
+    "T-AREA-01 — vai quản trị khu vực",
+    "T-FAC-01 — vai trưởng cơ sở",
+    "T-STAFF-01 — vai nhân viên"
+  ],
+  "requirements": [
+    { "id": "XK-1", "text": "Lập trình viên làm theo README là chạy được máy chủ và app (web + Android) trên máy mình." },
+    { "id": "XK-2", "text": "Có lệnh tạo dữ liệu mẫu, mỗi vai trò có ít nhất một tài khoản test." },
+    { "id": "XK-3", "text": "Có lệnh chạy toàn bộ test và kiểm tra code, đang chạy qua." },
+    { "id": "XK-4", "text": "Quy tắc dự án (công nghệ, test, dữ liệu mẫu, database, môi trường test cho QC) được ghi đầy đủ." }
+  ],
+  "cases": [
+    {
+      "id": "TC-22223-01", "req": ["XK-1"], "type": "Luồng chính", "priority": "Cao",
+      "precondition": "Máy đã cài Docker Desktop và Node.js; đã lấy code branch feature_22223 về máy.",
+      "steps": ["Mở README ở thư mục gốc dự án", "Làm lần lượt các bước trong mục cài đặt và chạy máy chủ", "Mở trình duyệt vào địa chỉ kiểm tra máy chủ ghi trong README"],
+      "expected": "Trình duyệt hiện trạng thái máy chủ là đang chạy và kết nối được cơ sở dữ liệu.",
+      "auto": "backend/test/health.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22223-02", "req": ["XK-1"], "type": "Luồng chính", "priority": "Cao",
+      "precondition": "Làm TC-22223-01 trước, máy chủ đang chạy.",
+      "steps": ["Làm theo mục chạy app trong README", "Mở bản web của app trên Chrome"],
+      "expected": "Trang web hiện tên ứng dụng bằng tiếng Nhật và dòng báo đã kết nối được máy chủ.",
+      "auto": "frontend/__tests__/index.test.tsx"
+    },
+    {
+      "id": "TC-22223-03", "req": ["XK-1"], "type": "Luồng chính", "priority": "Trung bình",
+      "precondition": "Làm TC-22223-01 trước; máy có Android Emulator hoặc điện thoại Android cài Expo Go, cùng mạng wifi.",
+      "steps": ["Làm theo mục chạy app trên Android trong README", "Mở app trên máy giả lập hoặc quét mã QR bằng Expo Go"],
+      "expected": "App mở được trên Android, hiện cùng màn như bản web.",
+      "auto": false
+    },
+    {
+      "id": "TC-22223-04", "req": ["XK-1"], "type": "Lỗi bên ngoài", "priority": "Trung bình",
+      "precondition": "Máy chủ chưa bật (hoặc đã tắt).",
+      "steps": ["Mở bản web của app trên Chrome"],
+      "expected": "App vẫn mở được, hiện dòng báo chưa kết nối được máy chủ bằng tiếng Nhật, không hiện màn trắng.",
+      "auto": "frontend/__tests__/index.test.tsx"
+    },
+    {
+      "id": "TC-22223-05", "req": ["XK-2"], "type": "Luồng chính", "priority": "Cao",
+      "precondition": "Cơ sở dữ liệu đang chạy theo README.",
+      "steps": ["Chạy lệnh tạo dữ liệu mẫu ghi trong README", "Mở công cụ xem dữ liệu ghi trong README (hoặc xem dòng kết quả lệnh in ra)"],
+      "expected": "Có đủ 4 tài khoản T-HQ-01, T-AREA-01, T-FAC-01, T-STAFF-01, mỗi tài khoản đúng một vai trò khác nhau, thuộc khu vực/cơ sở mẫu.",
+      "auto": "backend/test/seed.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22223-06", "req": ["XK-2"], "type": "Trùng lặp", "priority": "Trung bình",
+      "precondition": "Làm TC-22223-05 trước.",
+      "steps": ["Chạy lại lệnh tạo dữ liệu mẫu lần thứ hai"],
+      "expected": "Lệnh chạy xong không báo lỗi; vẫn chỉ có đúng 4 tài khoản test, không bị nhân đôi.",
+      "auto": "backend/test/seed.e2e-spec.ts"
+    },
+    {
+      "id": "TC-22223-07", "req": ["XK-3"], "type": "Luồng chính", "priority": "Cao",
+      "precondition": "Đã cài đặt theo README, cơ sở dữ liệu đang chạy.",
+      "steps": ["Chạy lệnh chạy toàn bộ test ghi trong README", "Chạy lệnh kiểm tra code ghi trong README"],
+      "expected": "Cả hai lệnh chạy xong, báo tất cả test qua, kiểm tra code không còn lỗi.",
+      "auto": false
+    },
+    {
+      "id": "TC-22223-08", "req": ["XK-4"], "type": "Luồng chính", "priority": "Trung bình",
+      "steps": ["Mở file quy tắc dự án", "Xem lần lượt các mục Công nghệ, Test, Dữ liệu mẫu, Database, Môi trường test cho QC"],
+      "expected": "Mục nào cũng đã điền; mục chưa có thông tin (link trang test, người đưa code lên) ghi rõ là chưa có và sẽ có ở ticket nào.",
+      "auto": false
+    }
+  ]
+}

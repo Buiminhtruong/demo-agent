@@ -58,7 +58,7 @@ Sửa `backend/prisma/schema.prisma`, rồi tạo migration từ thư mục gố
 
 ## 7. Xử lý sự cố
 
-- Chưa có Prisma Client / lỗi `prisma generate`: npm 11 có thể bỏ qua script cài đặt của prisma/esbuild. Chạy `npx prisma generate -w backend` (hoặc `npm install-scripts approve <gói>` rồi `npm install` lại).
+- Chưa có Prisma Client / lỗi `prisma generate`: npm 11 có thể bỏ qua script cài đặt của prisma/esbuild. Chạy `npm run postinstall -w backend` (hoặc `npm exec -w backend -- prisma generate`).
 - `'jest' is not recognized` sau khi cài: chạy `npm rebuild jest`.
 - Database `shisetsu_test` không tồn tại (test e2e lỗi): script tạo DB này chỉ chạy khi volume Postgres còn trống. Nếu volume đã có từ trước, chạy `docker compose down -v` rồi `npm run db:up`, `npm run db:migrate`, `npm run db:seed`. **Cảnh báo: lệnh này xoá toàn bộ dữ liệu database trên máy.**
 - `npm run test:e2e` từ chối chạy: tên database test phải kết thúc bằng `_test` (kiểm tra `TEST_DATABASE_URL` / `backend/.env.test`).
