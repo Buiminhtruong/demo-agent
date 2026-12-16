@@ -111,4 +111,30 @@ describe('getHealth', () => {
       jest.useRealTimers();
     }
   });
+
+  it('máy chủ trả header rồi treo phần body quá thời gian chờ → code SERVICE_UNAVAILABLE', async () => {
+    jest.useFakeTimers();
+    try {
+      fetchMock.mockImplementation(
+        async (_url: string, init: RequestInit) =>
+          ({
+            ok: true,
+            status: 200,
+            json: () =>
+              new Promise((_resolve, reject) => {
+                init.signal?.addEventListener('abort', () => reject(new Error('Aborted')));
+              }),
+          }) as unknown as Response,
+      );
+
+      const pending = getHealth().catch((e: unknown) => e);
+      await jest.advanceTimersByTimeAsync(10_000);
+      const err = await pending;
+
+      expect(err).toBeInstanceOf(ApiRequestError);
+      expect(err).toMatchObject({ code: ERROR_CODES.SERVICE_UNAVAILABLE });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
