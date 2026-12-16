@@ -52,7 +52,8 @@
     },
     {
       "id": "TC-22225-06", "req": ["XK-2"], "type": "Nhập sai", "priority": "Trung bình",
-      "steps": ["Trong Prisma Studio, thêm User vai trò hq_admin, có email, nhưng chọn một cơ sở chăm sóc (không phải 本社)", "Bấm lưu (hoặc tạo qua chức năng tạo nhân viên của máy chủ)"],
+      "precondition": "Chỉ kiểm bằng test tự động ở ticket này (chưa có màn/API tạo nhân viên); kiểm tay khi có màn quản trị A-04. Không dùng Prisma Studio: quy tắc này nằm ở chức năng tạo nhân viên của máy chủ, không ở database.",
+      "steps": ["Chạy test tự động ghi ở cột tự động", "Xem kết quả case tạo quản trị trụ sở ở cơ sở chăm sóc"],
       "expected": "Chức năng tạo nhân viên của máy chủ từ chối: quản trị trụ sở phải thuộc 本社, quản trị khu vực phải thuộc văn phòng khu vực.",
       "auto": "backend/test/users.service.e2e-spec.ts"
     },
@@ -70,7 +71,8 @@
     },
     {
       "id": "TC-22225-09", "req": ["XK-3"], "type": "Nhập sai", "priority": "Trung bình",
-      "steps": ["Tạo nhân viên vai trò facility_manager với email sai định dạng (vd abc@) qua chức năng tạo nhân viên của máy chủ"],
+      "precondition": "Chỉ kiểm bằng test tự động ở ticket này (chưa có màn/API tạo nhân viên); kiểm tay khi có màn quản trị A-04.",
+      "steps": ["Chạy test tự động ghi ở cột tự động", "Xem kết quả case email sai định dạng (vd abc@) với vai trò facility_manager"],
       "expected": "Bị từ chối với lỗi dữ liệu không hợp lệ, không có dòng mới.",
       "auto": "shared/src/schemas/user-input.test.ts"
     }

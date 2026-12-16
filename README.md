@@ -33,7 +33,7 @@ Cấu hình mặc định chạy được ngay, không cần file `.env`. Muốn
 
 ## 4. Dữ liệu mẫu
 
-`npm run db:seed` tạo (khoảng 2 giây; chạy lại không trùng, dữ liệu luôn giống nhau):
+`npm run db:seed` tạo (khoảng 2 giây; chạy lại không trùng). Lưu ý: chạy lại chỉ thêm dòng còn thiếu, không ghi đè dòng đã có — đã sửa tay dữ liệu (vd đổi vai trò `T-FAC-01`) mà muốn về đúng bộ mẫu thì xoá dữ liệu rồi seed lại: trong thư mục `backend` chạy `node scripts/prisma.mjs migrate reset` (hỏi xác nhận, xoá toàn bộ dữ liệu DB dev và tạo lại bảng), rồi `npm run db:seed` ở thư mục gốc. Số đếm in ra là tổng cả bảng.
 
 - 8 khu vực `R-01`..`R-08` (北海道エリア … 九州エリア)
 - 239 cơ sở: `HQ-001` 本社 (trụ sở, không thuộc khu vực); 8 văn phòng khu vực `AO-01`..`AO-08`;
