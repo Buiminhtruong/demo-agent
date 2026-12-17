@@ -8,10 +8,13 @@ jest.mock('./locales', () => ({
       count: '既読 {read}/{total}',
       onlyJa: '日本語のみ',
       nested: { deep: '深い' },
+      twice: '{a} と {a}',
+      shape: '文字列',
     },
     vi: {
       greet: 'Xin chào {name}',
       count: 'Đã đọc {read}/{total}',
+      shape: { oops: 'object instead of string' },
     },
   },
   DEFAULT_LOCALE: 'ja',
@@ -37,6 +40,10 @@ describe('t placeholders', () => {
     expect(t('greet')).toBe('こんにちは {name}');
   });
 
+  it('replaces every occurrence of a repeated placeholder', () => {
+    expect(t('twice', { a: 'X' })).toBe('X と X');
+  });
+
   it('ignores unused params', () => {
     expect(t('onlyJa', { x: 1 })).toBe('日本語のみ');
   });
@@ -52,6 +59,11 @@ describe('t fallback', () => {
     setLocale('vi');
     expect(t('onlyJa')).toBe('日本語のみ');
     expect(t('nested.deep')).toBe('深い');
+  });
+
+  it('falls back to ja when the key is an object in the current locale but a string in ja', () => {
+    setLocale('vi');
+    expect(t('shape')).toBe('文字列');
   });
 
   it('returns the key when it is missing everywhere', () => {

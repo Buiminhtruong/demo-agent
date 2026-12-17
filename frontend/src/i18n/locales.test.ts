@@ -1,3 +1,5 @@
+import * as fs from 'fs';
+import * as path from 'path';
 import { LOCALES, DEFAULT_LOCALE } from './locales';
 import { VIETNAMESE_ONLY_LETTERS } from './hardcoded-text';
 
@@ -9,7 +11,8 @@ function flatten(node: unknown, prefix = ''): Record<string, unknown> {
   if (node !== null && typeof node === 'object' && !Array.isArray(node)) {
     for (const [k, v] of Object.entries(node as Tree)) {
       const key = prefix ? `${prefix}.${k}` : k;
-      if (v !== null && typeof v === 'object') Object.assign(out, flatten(v, key));
+      // Arrays are leaves on purpose, so the "non-empty string" check rejects them.
+      if (v !== null && typeof v === 'object' && !Array.isArray(v)) Object.assign(out, flatten(v, key));
       else out[key] = v;
     }
   }
@@ -23,6 +26,15 @@ const reference = flatten(LOCALES[DEFAULT_LOCALE]);
 const names = Object.keys(LOCALES) as (keyof typeof LOCALES)[];
 
 describe('locale registry', () => {
+  it('registers every locales/*.json file', () => {
+    const files = fs
+      .readdirSync(path.join(__dirname, 'locales'))
+      .filter((f) => f.endsWith('.json'))
+      .map((f) => f.replace(/\.json$/, ''))
+      .sort();
+    expect([...names].sort()).toEqual(files);
+  });
+
   it('uses ja as the default locale and registers it', () => {
     expect(DEFAULT_LOCALE).toBe('ja');
     expect(names).toContain('ja');

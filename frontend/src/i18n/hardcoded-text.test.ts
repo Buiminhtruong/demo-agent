@@ -39,6 +39,47 @@ describe('findHardcodedText', () => {
     expect(findHardcodedText("const a = 'Ặ';")).toHaveLength(1);
   });
 
+  it('flags literal text next to JSX expressions', () => {
+    expect(findHardcodedText('<Text>Hello {name}</Text>')).toEqual([{ line: 1, text: 'Hello' }]);
+    expect(findHardcodedText('<Text>{n} 件</Text>')).toEqual([{ line: 1, text: '件' }]);
+    expect(findHardcodedText('<Text>{a} and {b}</Text>')).toEqual([{ line: 1, text: 'and' }]);
+    expect(findHardcodedText('<Text>{a}{b}</Text>')).toEqual([]);
+  });
+
+  it('flags string literals wrapped in braces', () => {
+    expect(findHardcodedText("<Input title={'x'} />")).toHaveLength(1);
+    expect(findHardcodedText('<Input title={"x"} />')).toHaveLength(1);
+    expect(findHardcodedText('<Input title={`x`} />')).toHaveLength(1);
+    expect(findHardcodedText("<Text>{'x'}</Text>")).toEqual([{ line: 1, text: 'x' }]);
+    expect(findHardcodedText('<Text>{`x`}</Text>')).toEqual([{ line: 1, text: 'x' }]);
+    expect(findHardcodedText('<Text>{`x ${a}`}</Text>')).toHaveLength(1);
+  });
+
+  it("does not flag a JSX spacer {' '}", () => {
+    expect(findHardcodedText("<Text>{a}{' '}{b}</Text>")).toEqual([]);
+  });
+
+  it('flags props whose name ends with title/label/placeholder/hint/alt', () => {
+    expect(findHardcodedText('<Tab tabBarLabel="Home" />')).toHaveLength(1);
+    expect(findHardcodedText("const o = { headerTitle: 'Home' };")).toHaveLength(1);
+    expect(findHardcodedText('<B accessibilityHint="Opens" />')).toHaveLength(1);
+    expect(findHardcodedText('<B aria-label="Close" />')).toHaveLength(1);
+    expect(findHardcodedText('<B testID="x" />')).toEqual([]);
+  });
+
+  it('does not flag code that merely looks like JSX text', () => {
+    const src = [
+      'if (a) {',
+      '  x();',
+      '} else {',
+      '  y();',
+      '}',
+      'if (a > b) { z(); }',
+      'const f = async () => { await g(); };',
+    ].join('\n');
+    expect(findHardcodedText(src)).toEqual([]);
+  });
+
   it('does not flag translated text', () => {
     const src = ["<Text>{t('app.name')}</Text>", "<Input placeholder={t('x')} />"].join('\n');
     expect(findHardcodedText(src)).toEqual([]);
