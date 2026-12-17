@@ -1,0 +1,32 @@
+{
+  "ticket": 22236,
+  "title": "Chữ tiếng Nhật cho giao diện",
+  "url": "http://redmine-ureru.jv-it.com.vn/issues/22236",
+  "parent": { "ticket": 22222, "title": "P1 Nền tảng" },
+  "criteria": [
+    { "id": "AC-1", "text": "Không màn nào còn chữ tiếng Việt hay chữ viết thẳng trong màn hình.",
+      "later": { "ticket": 22231, "title": "Màn đăng nhập và 2 bước", "screen": "S-01 Đăng nhập và mọi màn làm sau (kiểm chữ tiếng Nhật ở từng màn)" } },
+    { "id": "AC-2", "text": "Thêm ngôn ngữ khác chỉ cần thêm file, không sửa màn hình.",
+      "auto": ["File ngôn ngữ mới tự được kiểm đủ khóa, đủ chỗ điền số/tên", "Đổi ngôn ngữ thì chữ trên màn đổi theo, thiếu câu thì dùng tiếng Nhật"],
+      "later": { "screen": "Không có màn hình — việc của lập trình viên, QC không test" } },
+    { "id": "AC-3", "text": "Có danh sách câu chữ để khách duyệt." }
+  ],
+  "cases": [
+    {
+      "id": "TC-22236-01", "title": "Trang chủ hiện toàn chữ tiếng Nhật", "ac": ["AC-1"],
+      "type": "Happy path", "priority": "High",
+      "precondition": "Trang test đã có bản mới nhất, máy chủ đang chạy.",
+      "steps": ["Mở trang test trên Chrome máy tính", "Xem toàn bộ chữ trên trang", "Mở lại trang trên điện thoại (375px)"],
+      "expected": ["Hiện tên app \"施設トーク\" (Shisetsu Talk)", "Hiện \"サーバーに接続しました\" (Đã kết nối máy chủ)", "Không có chữ tiếng Việt hay tiếng Anh nào khác trên trang"],
+      "auto": "frontend/__tests__/index.test.tsx"
+    },
+    {
+      "id": "TC-22236-02", "title": "Danh sách câu chữ mở được bằng Excel, đủ 29 màn", "ac": ["AC-3"],
+      "type": "Happy path", "priority": "High",
+      "precondition": "Tải file danh sách câu chữ (.csv) đính kèm ticket #22236 trên Redmine.",
+      "steps": ["Mở file bằng Excel", "Xem cột Màn hình, cột Tiếng Việt, cột Tiếng Nhật", "Lọc cột Màn hình, xem đủ các màn"],
+      "expected": ["Chữ tiếng Nhật và tiếng Việt hiện đúng, không bị lỗi font (không ra ký tự lạ)", "Có đủ màn S-01 đến S-20 và A-01 đến A-09", "Mỗi dòng có cả tiếng Việt và tiếng Nhật; cột Xác nhận và Ghi chú để trống cho khách điền"],
+      "auto": "scripts/i18n-review-list.test.mjs"
+    }
+  ]
+}
