@@ -1,0 +1,26 @@
+{
+  "ticket": 22224,
+  "title": "Thử nghiệm Auth0",
+  "url": "http://redmine-ureru.jv-it.com.vn/issues/22224",
+  "parent": { "ticket": 22222, "title": "P1 Nền tảng" },
+  "manual": false,
+  "later": { "ticket": 22228, "title": "Đăng nhập", "screen": "S-01 Đăng nhập, S-02 Mã 2 bước" },
+  "criteria": [
+    {
+      "id": "AC-1",
+      "text": "Có kết luận từng điểm: mã 2 bước qua email, đăng nhập bằng mã nhân viên trong app, tài khoản không có email, ghi đăng nhập sai vào nhật ký, đổi số lần sai bị khóa, tạo hàng loạt ~4.000 tài khoản.",
+      "auto": ["Kịch bản thử Auth0 chạy đủ 6 điểm và ghi kết quả từng điểm"]
+    },
+    {
+      "id": "AC-2",
+      "text": "Chọn xong cách đăng nhập (dùng thẳng Auth0 hoặc một trong 2 phương án dự phòng), có ghi lý do.",
+      "auto": []
+    },
+    {
+      "id": "AC-3",
+      "text": "Người dùng được báo kết quả trước khi làm phần đăng nhập thật.",
+      "auto": []
+    }
+  ],
+  "cases": []
+}
