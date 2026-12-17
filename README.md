@@ -74,6 +74,7 @@ Hiện chưa có mật khẩu: chức năng đăng nhập sẽ làm ở ticket s
 - Mọi chữ hiển thị nằm trong `frontend/src/i18n/locales/{lang}.json` (`ja` là bản chuẩn và là ngôn ngữ mặc định; `vi` là bản gốc tiếng Việt). Màn hình chỉ gọi `t('nhom.khoa')`, có thể kèm tham số `t('khoa', { name: 'An' })` cho chỗ `{name}`.
 - Thêm một ngôn ngữ: tạo `frontend/src/i18n/locales/{lang}.json` (cùng cây khóa với `ja.json`) rồi thêm một dòng vào `frontend/src/i18n/locales/index.ts`. Không cần sửa màn hình.
 - Khóa thiếu ở ngôn ngữ đang chọn thì lấy bản `ja`; thiếu cả hai thì hiện chính khóa.
+- Danh sách câu chữ cho khách duyệt: sau khi đổi chữ, chạy `npm run i18n:list` để tạo lại `docs/i18n/text-review-list.csv` (mở bằng Excel; mỗi dòng một câu, có bản tiếng Việt, bản tiếng Nhật và 2 cột trống để khách ghi OK/sửa). Lệnh báo lỗi nếu một khóa chỉ có ở `ja` hoặc `vi`.
 - Chạy test: `npm test -w frontend`. Test `locales.test.ts` tự kiểm mọi ngôn ngữ đã đăng ký (đủ khóa, không rỗng, cùng `{placeholder}`, `ja` không lẫn chữ tiếng Việt); test `no-hardcoded-text.test.ts` báo `file:dòng` nếu màn hình viết chữ thẳng trong code.
 
 ## 6. Đổi cấu trúc bảng (migration)
