@@ -9,7 +9,7 @@
   "scripts": {
     "postinstall": "npm run build -w shared",
     "test": "npm run test --workspaces --if-present && npm run test:scripts",
-    "test:scripts": "node --test scripts/i18n-review-list.test.mjs scripts/auth0-trial/lib.test.mjs",
+    "test:scripts": "node --test scripts/i18n-review-list.test.mjs scripts/auth0-trial/lib.test.mjs scripts/auth0-setup/lib.test.mjs",
     "i18n:list": "node scripts/i18n-review-list.mjs",
     "test:e2e": "npm run test:e2e -w backend",
     "lint": "eslint .",

@@ -57,7 +57,7 @@ Máy đã có dữ liệu mẫu cũ (khu vực `R-TEST-01`): migration của #22
 
 Xem dữ liệu bằng trình duyệt: `npm run db:studio` (mở Prisma Studio, chọn bảng `User`).
 
-Hiện chưa có mật khẩu: chức năng đăng nhập sẽ làm ở ticket sau (#22228).
+Mật khẩu tài khoản test là giá trị `SEED_TEST_PASSWORD` trong `backend/.env`, đặt khi chạy `node scripts/auth0-setup/setup.mjs --users` (xem mục Đăng nhập (Auth0)).
 
 ## 5. Phân quyền
 
@@ -68,6 +68,27 @@ Hiện chưa có mật khẩu: chức năng đăng nhập sẽ làm ở ticket s
 - Đối tượng ngoài phạm vi → 404 `NOT_FOUND` (không lộ là có tồn tại); không có quyền đó ở đâu cả → 403 `FORBIDDEN`; thao tác không hợp lệ → 400 `VALIDATION`.
 - Quản trị nhân viên (`UsersService.listForAdmin` / `getForAdmin` / `setLocked`, chưa có API HTTP — màn A-03/A-04 sẽ gọi): 本社 thấy toàn bộ, quản trị khu vực chỉ khu vực mình (không thấy 本社), trưởng cơ sở chỉ cơ sở mình; danh sách tối đa 50 người/trang. Không tự khóa mình (`SELF_LOCK`), không khóa người có vai trò bằng/cao hơn mình (trừ 本社), không khóa/mở khóa người đã nghỉ (`RETIRED`).
 - Công tắc "cho phép nhân viên tạo nhóm" lưu ở bảng `app_settings` (mặc định tắt), chỉ `hq_admin` đổi được (`PUT /admin/settings/staff-group-creation`), có tác dụng ngay. Xem bảng quyền: `GET /admin/permissions`; quyền của mình: `GET /me/permissions`.
+
+## Đăng nhập (Auth0)
+
+App gọi `POST /auth/login` của backend (mã nhân viên + mật khẩu); backend nhờ Auth0 kiểm mật khẩu. Biến môi trường trong `backend/.env` (chỉ ghi tên, giá trị do người cài điền, không commit):
+
+- `AUTH0_DOMAIN`: tên miền tenant Auth0 (vd `xxx.jp.auth0.com`).
+- `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET`: app đăng nhập (Regular Web hoặc Machine to Machine, có grant password, bật "Trust Token Endpoint IP Header").
+- `AUTH0_CONNECTION`: tên Database connection (mặc định `shisetsu-users`).
+- `AUTH0_MGMT_CLIENT_ID`, `AUTH0_MGMT_CLIENT_SECRET`: app Machine to Machine gọi Management API — chỉ kịch bản cài đặt dùng, backend không cần.
+- `SESSION_TTL_DAYS`: số ngày phiên đăng nhập còn hiệu lực (mặc định 30).
+- `SEED_TEST_PASSWORD`: mật khẩu chung cho 4 tài khoản test (chỉ môi trường dev, chỉ cần khi chạy `--users`).
+
+Cài đặt tenant (chạy lại nhiều lần không sao; không tạo dữ liệu `trial-*`):
+
+- `node scripts/auth0-setup/setup.mjs`: tạo/cập nhật connection (tên đăng nhập bắt buộc, email không bắt buộc, tắt tự đăng ký), bật grant password cho app đăng nhập, đặt khóa sau 5 lần sai (đếm theo người + IP).
+- `node scripts/auth0-setup/setup.mjs --users`: làm thêm bước trên và tạo/cập nhật 4 tài khoản test T-HQ-01, T-AREA-01, T-FAC-01, T-STAFF-01 (tên đăng nhập Auth0 = mã viết thường). Tài khoản đã có thì bị đặt lại mật khẩu về `SEED_TEST_PASSWORD`.
+- Kịch bản in mỗi bước một dòng `ok` / `updated` / `created`, không in mật khẩu hay token. Thiếu biến thì chỉ in tên biến thiếu.
+- Nếu kịch bản báo không đặt được "Trust Token Endpoint IP Header", tự bật trong Auth0 Dashboard: Applications, chọn app, Settings, Advanced.
+- Tenant thật của khách dùng đúng kịch bản này; KHÔNG chạy `scripts/auth0-trial/` trên tenant thật.
+
+Thiếu biến Auth0 thì backend vẫn khởi động bình thường, nhưng `/auth/login` trả 503 (`SERVICE_UNAVAILABLE`).
 
 ## Ngôn ngữ giao diện (i18n)
 

@@ -56,7 +56,19 @@ export const PERMISSION_MATRIX: Readonly<Record<PermissionAction, Row>> = Object
 });
 
 /** Khóa trong bảng app_settings. */
-export const SETTING_KEYS = { staffCanCreateGroup: 'staff_can_create_group' } as const;
+export const SETTING_KEYS = {
+  staffCanCreateGroup: 'staff_can_create_group',
+  loginMaxAttempts: 'login_max_attempts',
+} as const;
+
+/** Failed logins in a row before the account is locked, when no setting row exists. */
+export const DEFAULT_LOGIN_MAX_ATTEMPTS = 5;
+
+/** Value stored in app_settings for `login_max_attempts`: `{ value: int 3..10 }`. */
+export const loginMaxAttemptsSettingSchema = z
+  .object({ value: z.number().int().min(3).max(10) })
+  .strict();
+export type LoginMaxAttemptsSetting = z.output<typeof loginMaxAttemptsSettingSchema>;
 
 /** Body đổi công tắc / giá trị lưu trong app_settings: đúng `{ enabled: boolean }`. */
 export const staffGroupSettingSchema = z.object({ enabled: z.boolean() }).strict();
