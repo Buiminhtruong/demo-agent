@@ -23,7 +23,7 @@
     {
       "id": "TC-22236-02", "title": "Danh sách câu chữ mở được bằng Excel, đủ 29 màn", "ac": ["AC-3"],
       "type": "Happy path", "priority": "High",
-      "precondition": "Tải file danh sách câu chữ (.csv) đính kèm ticket #22236 trên Redmine.",
+      "precondition": "Lấy file danh sách câu chữ text-review-list.csv do Nobita gửi trong thread Discord của #22236.",
       "steps": ["Mở file bằng Excel", "Xem cột Màn hình, cột Tiếng Việt, cột Tiếng Nhật", "Lọc cột Màn hình, xem đủ các màn"],
       "expected": ["Chữ tiếng Nhật và tiếng Việt hiện đúng, không bị lỗi font (không ra ký tự lạ)", "Có đủ màn S-01 đến S-20 và A-01 đến A-09", "Mỗi dòng có cả tiếng Việt và tiếng Nhật; cột Xác nhận và Ghi chú để trống cho khách điền"],
       "auto": "scripts/i18n-review-list.test.mjs"
