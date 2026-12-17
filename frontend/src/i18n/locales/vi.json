@@ -1,0 +1,23 @@
+{
+  "app": {
+    "name": "Shisetsu Talk"
+  },
+  "health": {
+    "checking": "Đang kết nối máy chủ…",
+    "ok": "Đã kết nối máy chủ",
+    "error": "Không thể kết nối máy chủ. Vui lòng thử lại sau."
+  },
+  "permissions": {
+    "actions": {
+      "chat_use": "Chat",
+      "group_create_facility": "Tạo nhóm trong cơ sở",
+      "group_create_cross_facility": "Tạo nhóm liên cơ sở",
+      "board_post_own_facility": "Đăng bảng tin của cơ sở mình",
+      "board_post_wide": "Đăng bảng tin toàn công ty / khu vực",
+      "account_manage": "Thêm / khóa tài khoản",
+      "content_delete_others": "Xóa nhóm / bài đăng của người khác",
+      "system_manage": "Đăng ký CSV, cài đặt lưu trữ / bảo mật",
+      "audit_view": "Xem nhật ký"
+    }
+  }
+}

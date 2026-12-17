@@ -3,7 +3,7 @@ import type { Role } from '../constants/roles';
 
 /**
  * 9 quyền theo bảng quyền kế hoạch C4 / màn A-06 (thứ tự hiển thị).
- * Nhãn hiển thị nằm ở `frontend/src/i18n/ja.json` (`permissions.actions.<tên quyền, '.' → '_'>`).
+ * Nhãn hiển thị nằm ở `frontend/src/i18n/locales/ja.json` (`permissions.actions.<tên quyền, '.' → '_'>`).
  */
 export const PERMISSION_ACTIONS = [
   'chat.use',

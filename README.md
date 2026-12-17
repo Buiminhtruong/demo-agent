@@ -61,13 +61,20 @@ Hiện chưa có mật khẩu: chức năng đăng nhập sẽ làm ở ticket s
 
 ## 5. Phân quyền
 
-- Bảng quyền (9 quyền × 4 vai trò, phạm vi `all` / `region` / `facility` / `none` / `toggle`) nằm ở `shared/src/permissions/permission-matrix.ts` — một nguồn cho máy chủ và màn A-06. Nhãn tiếng Nhật của từng quyền ở `frontend/src/i18n/ja.json` (`permissions.actions.*`, lấy bằng `permissionLabel()`).
+- Bảng quyền (9 quyền × 4 vai trò, phạm vi `all` / `region` / `facility` / `none` / `toggle`) nằm ở `shared/src/permissions/permission-matrix.ts` — một nguồn cho máy chủ và màn A-06. Nhãn tiếng Nhật của từng quyền ở `frontend/src/i18n/locales/ja.json` (`permissions.actions.*`, lấy bằng `permissionLabel()`).
 - Máy chủ **từ chối mặc định**: guard toàn cục (`backend/src/permissions/`) chặn mọi route không gắn `@Public()` khi chưa xác thực (401 `UNAUTHORIZED`). Route quản trị gắn `@RequirePermission('...')` (thiếu quyền → 403 `FORBIDDEN`). Kiểm theo đối tượng cụ thể (khu vực / cơ sở) thì service của tính năng gọi `PermissionsService.can(user, action, target)`.
 - Chỉ `GET /health` là `@Public()`. **Chưa có đăng nhập** nên hiện mọi API khác đều trả 401 cho tới #22228 (resolver danh tính mặc định luôn trả `null`).
 - **Phạm vi khu vực / cơ sở** (`ScopeService` trong `backend/src/permissions/`): `facilityWhere(user, action)` trả bộ lọc Prisma theo cơ sở để lọc danh sách ngay trong câu truy vấn (`all` → mọi cơ sở, `region` → cơ sở cùng khu vực, `facility`/`toggle` → cơ sở mình; không có quyền → `null`); `assertCan(user, action, { facilityId })` kiểm một đối tượng (nhân viên, nhóm, bài...). Thiếu khu vực/cơ sở, vai trò lạ → không có quyền.
 - Đối tượng ngoài phạm vi → 404 `NOT_FOUND` (không lộ là có tồn tại); không có quyền đó ở đâu cả → 403 `FORBIDDEN`; thao tác không hợp lệ → 400 `VALIDATION`.
 - Quản trị nhân viên (`UsersService.listForAdmin` / `getForAdmin` / `setLocked`, chưa có API HTTP — màn A-03/A-04 sẽ gọi): 本社 thấy toàn bộ, quản trị khu vực chỉ khu vực mình (không thấy 本社), trưởng cơ sở chỉ cơ sở mình; danh sách tối đa 50 người/trang. Không tự khóa mình (`SELF_LOCK`), không khóa người có vai trò bằng/cao hơn mình (trừ 本社), không khóa/mở khóa người đã nghỉ (`RETIRED`).
 - Công tắc "cho phép nhân viên tạo nhóm" lưu ở bảng `app_settings` (mặc định tắt), chỉ `hq_admin` đổi được (`PUT /admin/settings/staff-group-creation`), có tác dụng ngay. Xem bảng quyền: `GET /admin/permissions`; quyền của mình: `GET /me/permissions`.
+
+## Ngôn ngữ giao diện (i18n)
+
+- Mọi chữ hiển thị nằm trong `frontend/src/i18n/locales/{lang}.json` (`ja` là bản chuẩn và là ngôn ngữ mặc định; `vi` là bản gốc tiếng Việt). Màn hình chỉ gọi `t('nhom.khoa')`, có thể kèm tham số `t('khoa', { name: 'An' })` cho chỗ `{name}`.
+- Thêm một ngôn ngữ: tạo `frontend/src/i18n/locales/{lang}.json` (cùng cây khóa với `ja.json`) rồi thêm một dòng vào `frontend/src/i18n/locales/index.ts`. Không cần sửa màn hình.
+- Khóa thiếu ở ngôn ngữ đang chọn thì lấy bản `ja`; thiếu cả hai thì hiện chính khóa.
+- Chạy test: `npm test -w frontend`. Test `locales.test.ts` tự kiểm mọi ngôn ngữ đã đăng ký (đủ khóa, không rỗng, cùng `{placeholder}`, `ja` không lẫn chữ tiếng Việt); test `no-hardcoded-text.test.ts` báo `file:dòng` nếu màn hình viết chữ thẳng trong code.
 
 ## 6. Đổi cấu trúc bảng (migration)
 
