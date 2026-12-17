@@ -1,0 +1,36 @@
+{
+  "ticket": 22228,
+  "title": "Đăng nhập bằng mã nhân viên",
+  "url": "http://redmine-ureru.jv-it.com.vn/issues/22228",
+  "parent": { "ticket": 22222, "title": "P1 Nền tảng" },
+  "manual": false,
+  "later": { "ticket": 22231, "title": "Màn đăng nhập và 2 bước", "screen": "S-01 Đăng nhập; A-03/A-04 Buộc đăng xuất; A-08 Nhật ký kiểm toán" },
+  "criteria": [
+    {
+      "id": "AC-1",
+      "text": "Đúng mã nhân viên + mật khẩu thì vào được; sai thì báo lỗi, không vào.",
+      "auto": ["Đăng nhập đúng nhận phiên và gọi được API cần đăng nhập", "Sai mật khẩu hoặc mã không tồn tại nhận cùng một lỗi"]
+    },
+    {
+      "id": "AC-2",
+      "text": "Sai liên tiếp 5 lần (số lấy từ cài đặt, mặc định 5) thì tài khoản bị khóa; đã khóa thì gõ đúng mật khẩu cũng không vào.",
+      "auto": ["Sai lần thứ 5 thì tài khoản bị khóa", "Đổi số lần trong cài đặt thì dùng số mới", "Đã khóa thì đúng mật khẩu vẫn bị từ chối"]
+    },
+    {
+      "id": "AC-3",
+      "text": "Bị khóa, nghỉ việc hoặc bị buộc đăng xuất thì mọi máy đang đăng nhập bị từ chối ngay ở thao tác kế tiếp.",
+      "auto": ["Buộc đăng xuất thì phiên ở 2 máy đều bị từ chối", "Bị khóa thì phiên cũ bị từ chối"]
+    },
+    {
+      "id": "AC-4",
+      "text": "Đăng nhập sai và bị khóa được ghi vào nhật ký kiểm toán (ai, lúc nào, IP, thiết bị).",
+      "auto": ["Đăng nhập sai và bị khóa có dòng nhật ký", "Nhật ký không sửa được"]
+    },
+    {
+      "id": "AC-5",
+      "text": "4 tài khoản test theo vai trò đăng nhập được.",
+      "auto": ["Kịch bản cài Auth0 tạo 4 tài khoản test"]
+    }
+  ],
+  "cases": []
+}
