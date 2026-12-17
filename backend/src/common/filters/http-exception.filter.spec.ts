@@ -3,11 +3,18 @@ import {
   BadRequestException,
   ForbiddenException,
   HttpException,
+  HttpStatus,
   Logger,
   NotFoundException,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
+import {
+  accountLocked,
+  AppException,
+  invalidCredentials,
+  mfaRequired,
+} from '../errors/app-exception';
 import { HttpExceptionFilter } from './http-exception.filter';
 
 function run(exception: unknown) {
@@ -27,12 +34,12 @@ describe('HttpExceptionFilter', () => {
   afterEach(() => jest.restoreAllMocks());
 
   it('404 → { code: NOT_FOUND, message }', () => {
-    const { status, body } = run(new NotFoundException('Cannot GET /khong-co'));
+    const { status, body } = run(new NotFoundException('Cannot GET /missing'));
     expect(status).toBe(404);
-    expect(body).toEqual({ code: 'NOT_FOUND', message: 'Cannot GET /khong-co' });
+    expect(body).toEqual({ code: 'NOT_FOUND', message: 'Cannot GET /missing' });
   });
 
-  it('400 → VALIDATION, gộp danh sách message thành một câu', () => {
+  it('400 → VALIDATION, joins a message list into one sentence', () => {
     const { status, body } = run(new BadRequestException(['name is empty', 'code is too long']));
     expect(status).toBe(400);
     expect(body).toEqual({ code: 'VALIDATION', message: 'name is empty, code is too long' });
@@ -43,19 +50,38 @@ describe('HttpExceptionFilter', () => {
     expect(run(new ForbiddenException()).body.code).toBe('FORBIDDEN');
   });
 
-  it('503 → SERVICE_UNAVAILABLE giữ nguyên message', () => {
+  it('503 → SERVICE_UNAVAILABLE keeping the message', () => {
     const { status, body } = run(new ServiceUnavailableException('Database unavailable'));
     expect(status).toBe(503);
     expect(body).toEqual({ code: 'SERVICE_UNAVAILABLE', message: 'Database unavailable' });
   });
 
-  it('HttpException mã khác (vd 409) → INTERNAL, giữ mã HTTP', () => {
+  it('HttpException with another status (e.g. 409) → INTERNAL, keeps the HTTP status', () => {
     const { status, body } = run(new HttpException('Conflict', 409));
     expect(status).toBe(409);
     expect(body).toEqual({ code: 'INTERNAL', message: 'Conflict' });
   });
 
-  it('lỗi thường → 500 INTERNAL, không lộ stack hay message gốc', () => {
+  it('AppException uses its explicit code instead of the status default', () => {
+    expect(run(invalidCredentials())).toEqual({
+      status: 401,
+      body: { code: 'INVALID_CREDENTIALS', message: 'Invalid credentials' },
+    });
+    expect(run(accountLocked())).toEqual({
+      status: 403,
+      body: { code: 'ACCOUNT_LOCKED', message: 'Account locked' },
+    });
+    expect(run(mfaRequired())).toEqual({
+      status: 403,
+      body: { code: 'MFA_REQUIRED', message: 'Multi-factor authentication required' },
+    });
+    expect(run(new AppException(HttpStatus.CONFLICT, 'VALIDATION', 'x'))).toEqual({
+      status: 409,
+      body: { code: 'VALIDATION', message: 'x' },
+    });
+  });
+
+  it('plain error → 500 INTERNAL, leaks neither stack nor original message', () => {
     const { status, body } = run(new Error('secret db password in stack'));
     expect(status).toBe(500);
     expect(body).toEqual({ code: 'INTERNAL', message: 'Internal server error' });

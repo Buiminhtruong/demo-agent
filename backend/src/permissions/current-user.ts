@@ -1,40 +1,33 @@
-import { Injectable } from '@nestjs/common';
 import type { Role } from '@shisetsu/shared';
 import type { Request } from 'express';
 
-/** Người gọi API đã xác thực. */
+/** Authenticated caller of an API. */
 export interface AuthUser {
   id: string;
   role: Role;
   facilityId: string;
-  /** Khu vực của cơ sở người đó; 本社 → null. */
+  /** Region of the user's facility; 本社 (headquarters) → null. */
   regionId: string | null;
 }
 
-/** Phạm vi của đối tượng bị thao tác (dùng cho `PermissionsService.can`). */
+/** Scope of the object being acted on (used by `PermissionsService.can`). */
 export interface PermissionTarget {
   facilityId?: string;
   regionId?: string | null;
 }
 
-export type AuthenticatedRequest = Request & { user?: AuthUser };
+export type AuthenticatedRequest = Request & {
+  user?: AuthUser;
+  /** Bearer token of the session that authenticated this request (set by the session resolver). */
+  sessionToken?: string;
+};
 
-/** Lấy danh tính người gọi từ request; null = chưa xác thực (guard trả 401). */
+/**
+ * Resolves the caller from the request; null = not authenticated (the guard answers 401).
+ * Never take an identity from a self-declared header or query parameter.
+ */
 export interface CurrentUserResolver {
   resolve(req: Request): Promise<AuthUser | null>;
 }
 
 export const CURRENT_USER_RESOLVER = Symbol('CURRENT_USER_RESOLVER');
-
-/**
- * Resolver mặc định khi CHƯA có đăng nhập: luôn null → mọi API (trừ @Public) trả 401.
- * TODO(#22228): thay bằng resolver đọc phiên/token đăng nhập, dùng
- * `PermissionsService.loadAuthUser()` (người dùng bị khóa/nghỉ → null → 401).
- * Không bao giờ lấy danh tính từ header/query tự khai báo.
- */
-@Injectable()
-export class NullCurrentUserResolver implements CurrentUserResolver {
-  async resolve(): Promise<AuthUser | null> {
-    return null;
-  }
-}

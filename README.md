@@ -63,7 +63,7 @@ Mật khẩu tài khoản test là giá trị `SEED_TEST_PASSWORD` trong `backen
 
 - Bảng quyền (9 quyền × 4 vai trò, phạm vi `all` / `region` / `facility` / `none` / `toggle`) nằm ở `shared/src/permissions/permission-matrix.ts` — một nguồn cho máy chủ và màn A-06. Nhãn tiếng Nhật của từng quyền ở `frontend/src/i18n/locales/ja.json` (`permissions.actions.*`, lấy bằng `permissionLabel()`).
 - Máy chủ **từ chối mặc định**: guard toàn cục (`backend/src/permissions/`) chặn mọi route không gắn `@Public()` khi chưa xác thực (401 `UNAUTHORIZED`). Route quản trị gắn `@RequirePermission('...')` (thiếu quyền → 403 `FORBIDDEN`). Kiểm theo đối tượng cụ thể (khu vực / cơ sở) thì service của tính năng gọi `PermissionsService.can(user, action, target)`.
-- Chỉ `GET /health` là `@Public()`. **Chưa có đăng nhập** nên hiện mọi API khác đều trả 401 cho tới #22228 (resolver danh tính mặc định luôn trả `null`).
+- Chỉ `GET /health` và `POST /auth/login` là `@Public()`. Danh tính người gọi chỉ lấy từ phiên đăng nhập (`Authorization: Bearer <token>`), không bao giờ từ header tự khai báo.
 - **Phạm vi khu vực / cơ sở** (`ScopeService` trong `backend/src/permissions/`): `facilityWhere(user, action)` trả bộ lọc Prisma theo cơ sở để lọc danh sách ngay trong câu truy vấn (`all` → mọi cơ sở, `region` → cơ sở cùng khu vực, `facility`/`toggle` → cơ sở mình; không có quyền → `null`); `assertCan(user, action, { facilityId })` kiểm một đối tượng (nhân viên, nhóm, bài...). Thiếu khu vực/cơ sở, vai trò lạ → không có quyền.
 - Đối tượng ngoài phạm vi → 404 `NOT_FOUND` (không lộ là có tồn tại); không có quyền đó ở đâu cả → 403 `FORBIDDEN`; thao tác không hợp lệ → 400 `VALIDATION`.
 - Quản trị nhân viên (`UsersService.listForAdmin` / `getForAdmin` / `setLocked`, chưa có API HTTP — màn A-03/A-04 sẽ gọi): 本社 thấy toàn bộ, quản trị khu vực chỉ khu vực mình (không thấy 本社), trưởng cơ sở chỉ cơ sở mình; danh sách tối đa 50 người/trang. Không tự khóa mình (`SELF_LOCK`), không khóa người có vai trò bằng/cao hơn mình (trừ 本社), không khóa/mở khóa người đã nghỉ (`RETIRED`).
@@ -89,6 +89,12 @@ Cài đặt tenant (chạy lại nhiều lần không sao; không tạo dữ li�
 - Tenant thật của khách dùng đúng kịch bản này; KHÔNG chạy `scripts/auth0-trial/` trên tenant thật.
 
 Thiếu biến Auth0 thì backend vẫn khởi động bình thường, nhưng `/auth/login` trả 503 (`SERVICE_UNAVAILABLE`).
+
+API:
+
+- `POST /auth/login` (`{ employeeCode, password, device? }`) → `{ token, expiresAt, user }`; sai mã/mật khẩu → 401 `INVALID_CREDENTIALS`, tài khoản bị khóa → 403 `ACCOUNT_LOCKED` (sai liên tiếp đủ số lần trong cài đặt `login_max_attempts`, mặc định 5, thì bị khóa, quản trị mở).
+- `POST /auth/logout` (gửi kèm `Authorization: Bearer <token>`) → 204, thu hồi phiên hiện tại.
+- `POST /users/:id/force-logout` (quản trị trong phạm vi của mình) → 204, mọi máy của người đó nhận 401 ở request kế tiếp.
 
 ## Ngôn ngữ giao diện (i18n)
 

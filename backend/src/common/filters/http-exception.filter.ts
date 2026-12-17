@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { ApiError, ERROR_CODES, ErrorCode } from '@shisetsu/shared';
 import type { Response } from 'express';
+import { AppException } from '../errors/app-exception';
 
 const CODE_BY_STATUS: Partial<Record<number, ErrorCode>> = {
   [HttpStatus.BAD_REQUEST]: ERROR_CODES.VALIDATION,
@@ -26,7 +27,7 @@ function messageOf(exception: HttpException): string {
   return exception.message;
 }
 
-/** Mọi lỗi → JSON `{ code, message }`; không bao giờ trả stack trace. */
+/** Every error → JSON `{ code, message }`; never returns a stack trace. */
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(HttpExceptionFilter.name);
@@ -36,10 +37,11 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
-      const body: ApiError = {
-        code: CODE_BY_STATUS[status] ?? ERROR_CODES.INTERNAL,
-        message: messageOf(exception),
-      };
+      const code =
+        exception instanceof AppException
+          ? exception.code
+          : (CODE_BY_STATUS[status] ?? ERROR_CODES.INTERNAL);
+      const body: ApiError = { code, message: messageOf(exception) };
       res.status(status).json(body);
       return;
     }
