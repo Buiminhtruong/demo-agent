@@ -196,7 +196,8 @@ export function summarizeResponse(res) {
 
 export function maskIp(ip) {
   if (!ip) return null;
-  if (ip.includes(':')) return ip.replace(/[^:]*$/, 'x');
+  // IPv6: keep only the provider-level prefix (first 2 groups) so the network is not identifiable.
+  if (ip.includes(':')) return `${ip.split(':').slice(0, 2).join(':')}:x`;
   return ip.replace(/\.\d+$/, '.x');
 }
 
@@ -266,6 +267,8 @@ export class Auth0Client {
     this.token = null;
     this.tokenExpiresAt = 0;
     redactor.add(clientSecret);
+    // Not a secret, but keep the management client ID out of printed errors and result.json.
+    redactor.add(clientId);
   }
 
   // Raw call. Never throws on HTTP errors; retries 429 up to maxRetries.

@@ -247,7 +247,7 @@
           {
             "type": "fp",
             "date": "2026-12-17T07:57:13.399Z",
-            "ip": "2402:800:63a3:eb73:518f:9012:4ee:x",
+            "ip": "2402:800:x",
             "user_name": "trial-log-01",
             "user_id": "auth0|6b2395d8485870a9bfee3cf2",
             "client_name": "shisetsu-trial-app",
@@ -256,7 +256,7 @@
           {
             "type": "fp",
             "date": "2026-12-17T07:57:13.123Z",
-            "ip": "2402:800:63a3:eb73:518f:9012:4ee:x",
+            "ip": "2402:800:x",
             "user_name": "trial-log-01",
             "user_id": "auth0|6b2395d8485870a9bfee3cf2",
             "client_name": "shisetsu-trial-app",
@@ -339,7 +339,7 @@
           "items": [
             {
               "identifier": "trial-lock-01",
-              "ip": "2402:800:63a3:eb73:518f:9012:4ee:x",
+              "ip": "2402:800:x",
               "connection": "shisetsu-trial-db"
             }
           ]
@@ -403,7 +403,7 @@
             {
               "status": 400,
               "error": "Bad Request",
-              "description": "Connection must be enabled for this client to perform single user creation and signup operations (client_id: fC0zB64zezudCkZqZwOFM43dFxmmI05f - connection: shisetsu-trial-db)",
+              "description": "Connection must be enabled for this client to perform single user creation and signup operations (client_id: <management client> - connection: shisetsu-trial-db)",
               "keys": [
                 "error",
                 "errorCode",
@@ -414,7 +414,7 @@
             {
               "status": 400,
               "error": "Bad Request",
-              "description": "Connection must be enabled for this client to perform single user creation and signup operations (client_id: fC0zB64zezudCkZqZwOFM43dFxmmI05f - connection: shisetsu-trial-db)",
+              "description": "Connection must be enabled for this client to perform single user creation and signup operations (client_id: <management client> - connection: shisetsu-trial-db)",
               "keys": [
                 "error",
                 "errorCode",
@@ -425,7 +425,7 @@
             {
               "status": 400,
               "error": "Bad Request",
-              "description": "Connection must be enabled for this client to perform single user creation and signup operations (client_id: fC0zB64zezudCkZqZwOFM43dFxmmI05f - connection: shisetsu-trial-db)",
+              "description": "Connection must be enabled for this client to perform single user creation and signup operations (client_id: <management client> - connection: shisetsu-trial-db)",
               "keys": [
                 "error",
                 "errorCode",

@@ -40,14 +40,19 @@ Lý do:
    kịch bản tự chờ rồi chạy tiếp.
 
 ## Lưu ý cho các ticket đăng nhập (#22228 và sau)
-- Dùng **một** connection kiểu chỉ tên đăng nhập (email không bắt buộc) cho mọi nhân viên. Bước 2 qua email
-  mới thử trên connection có email → thử lại 2 bước trên connection này ngay đầu #22228.
+- Hướng dùng **một** connection kiểu tên đăng nhập + email không bắt buộc cho mọi nhân viên. Trên kiểu
+  connection này mới thử "tạo người không email + đăng nhập" (biến thể chỉ có tên đăng nhập, không có trường
+  email); 2 bước, khóa, nhật ký sai, import 4.000 mới chạy trên connection thường. → Đầu #22228: chạy lại đủ 6
+  điểm trên connection sẽ dùng, thử biến thể "tên đăng nhập + email không bắt buộc" trước. Không được thì dùng
+  2 connection (có email cho quản trị / chỉ tên đăng nhập cho nhân viên) — vẫn là "dùng thẳng Auth0".
 - App gọi Auth0 thẳng từ máy người dùng thì IP là IP của máy → khóa theo người + IP đúng ý. Nếu sau này cho
   máy chủ đứng giữa gọi Auth0 thì phải gửi kèm IP thật của người dùng, không thì mọi người chung IP máy chủ.
 - Spec ghi "khóa sau 5 lần sai": đặt `max_attempts = 5`. Kiểu đếm người + IP: người khác IP vẫn thử tiếp
   được — cần báo khách (hoặc tìm cách đếm theo người) khi làm A-09.
 - Import hàng loạt không kèm mật khẩu → nhân viên mới cần bước đặt mật khẩu lần đầu (đã có trong A-05).
-- Tenant thật của khách: vùng Nhật, gói trả phí; cấu hình lại bằng kịch bản này (đã idempotent).
+- Tenant thật của khách: vùng Nhật, gói trả phí; **không chạy kịch bản thử này trên tenant thật** (nó tạo
+  ~4.000 user `trial-*`, một app thử, tạm hạ số lần sai xuống 3 cho mọi người, bật factor email). Tenant thật
+  có kịch bản cài đặt riêng, làm ở #22228.
 
 ## Dọn tenant thử
 Còn trên tenant thử: ~4.070 user `trial-*`, app `shisetsu-trial-app`, 2 connection `shisetsu-trial-*`,

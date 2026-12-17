@@ -1,6 +1,8 @@
 // Runs the six Auth0 login checks for ticket #22224 and writes docs/auth0-trial/result.json.
 // Usage: node scripts/auth0-trial/run.mjs [--only p1,p2] [--bulk 4000] [--mfa-email you@x.com]
 //        [--otp-file path] [--otp-timeout 300] [--log-wait 60]
+// Trial tenant only: do NOT run against the customer's real tenant
+// (it creates ~4,000 trial users, lowers the lockout count to 3, and enables email MFA).
 import { mkdirSync, writeFileSync, unlinkSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

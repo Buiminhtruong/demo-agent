@@ -222,9 +222,10 @@ test('summarizeResponse keeps status, error and key names but no values', () => 
   assert.ok(!JSON.stringify(e).includes('"m"'));
 });
 
-test('maskIp hides the last part of v4 and v6 addresses', () => {
+test('maskIp hides the last part of v4 and keeps only the first 2 groups of v6', () => {
   assert.equal(maskIp('203.0.113.45'), '203.0.113.x');
-  assert.equal(maskIp('2001:db8::1'), '2001:db8::x');
+  assert.equal(maskIp('2001:db8::1'), '2001:db8:x');
+  assert.equal(maskIp('2402:800:63a3:eb73:518f:9012:4ee:1'), '2402:800:x');
   assert.equal(maskIp(undefined), null);
 });
 
