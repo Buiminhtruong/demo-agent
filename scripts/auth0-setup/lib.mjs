@@ -7,7 +7,8 @@ import { Auth0Client, Redactor, normalizeDomain, GRANT_PASSWORD_REALM } from '..
 export { Auth0Client, Redactor, GRANT_PASSWORD_REALM };
 
 export const DEFAULT_CONNECTION = 'shisetsu-users';
-export const MAX_ATTEMPTS = 5;
+// = the highest login_max_attempts the app allows (10), so the backend's per-person lock always fires before Auth0's per user + IP block.
+export const MAX_ATTEMPTS = 10;
 export const BRUTE_FORCE_PATH = '/api/v2/attack-protection/brute-force-protection';
 
 export const BASE_ENV = ['AUTH0_DOMAIN', 'AUTH0_MGMT_CLIENT_ID', 'AUTH0_MGMT_CLIENT_SECRET', 'AUTH0_CLIENT_ID'];

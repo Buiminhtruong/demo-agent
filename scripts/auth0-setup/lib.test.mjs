@@ -180,10 +180,10 @@ test('connection payload: no sign-up, username required, email optional, dash al
   assert.equal(o.attributes.username.validation.allowed_types.email, false);
 });
 
-test('brute-force payload is enabled, 5 attempts, per user + IP, block only', () => {
+test('brute-force payload is enabled, 10 attempts, per user + IP, block only', () => {
   assert.deepEqual(buildBruteForcePayload(), {
     enabled: true,
-    max_attempts: 5,
+    max_attempts: 10,
     mode: 'count_per_identifier_and_ip',
     shields: ['block'],
   });
@@ -216,7 +216,7 @@ test('first run creates connection, updates app and brute-force; password never 
   assert.deepEqual(results.map((r) => r.status), ['created', 'updated', 'updated', 'created', 'created', 'created', 'created']);
   assert.deepEqual(tenant.state.app.grant_types, ['authorization_code', 'password', REALM]);
   assert.equal(tenant.state.app.token_endpoint_ip_header_trusted, true);
-  assert.equal(tenant.state.brute.max_attempts, 5);
+  assert.equal(tenant.state.brute.max_attempts, 10);
   assert.deepEqual(tenant.state.brute.shields, ['block']);
   assert.equal(tenant.state.users.length, 4);
   const staff = tenant.state.users.find((u) => u.username === 't-staff-01');
@@ -251,7 +251,7 @@ test('existing connection with other options is patched, keeping unrelated optio
 
 test('brute-force already correct is reported ok and not patched', async () => {
   const tenant = fakeTenant({
-    brute: { enabled: true, max_attempts: 5, mode: 'count_per_identifier_and_ip', shields: ['block'] },
+    brute: { enabled: true, max_attempts: 10, mode: 'count_per_identifier_and_ip', shields: ['block'] },
   });
   const { results } = await setup({ tenant });
   assert.equal(results[2].status, 'ok');

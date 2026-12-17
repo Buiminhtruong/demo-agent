@@ -6,6 +6,7 @@ import type { AuthUser } from '../permissions/current-user';
 import { PermissionsService } from '../permissions/permissions.service';
 import { ScopeService } from '../permissions/scope.service';
 import type { SettingsService } from '../permissions/settings.service';
+import type { SessionsService } from '../auth/sessions.service';
 import { UsersService } from './users.service';
 
 const careFacility = { id: 'fac-care', code: 'F-TEST-01', type: 'care', status: 'active' };
@@ -23,7 +24,11 @@ function makeService(facility: unknown = careFacility, create = jest.fn()) {
     user: { create },
   };
   return {
-    service: new UsersService(prisma as unknown as PrismaService, makeScope(prisma)),
+    service: new UsersService(
+      prisma as unknown as PrismaService,
+      makeScope(prisma),
+      {} as unknown as SessionsService,
+    ),
     prisma,
   };
 }
@@ -205,11 +210,21 @@ function makeAdminService(found: unknown = targetRow('staff'), writeCount = 1) {
       count: jest.fn().mockResolvedValue(0),
       updateMany,
     },
-    $transaction: jest.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
+    $transaction: jest.fn(
+      async (ops: Promise<unknown>[] | ((tx: unknown) => Promise<unknown>)): Promise<unknown> =>
+        typeof ops === 'function' ? ops(txClient) : Promise.all(ops),
+    ),
   };
+  const sessions = { revokeAllForUser: jest.fn(async () => 2) };
+  const txClient: unknown = prisma;
   return {
-    service: new UsersService(prisma as unknown as PrismaService, makeScope(prisma)),
+    service: new UsersService(
+      prisma as unknown as PrismaService,
+      makeScope(prisma),
+      sessions as unknown as SessionsService,
+    ),
     prisma,
+    sessions,
   };
 }
 
@@ -226,7 +241,11 @@ describe('UsersService.setLocked — quy tắc khóa/mở khóa', () => {
   it('khóa người trong phạm vi → status locked, trả dòng quản trị (có mã/tên cơ sở)', async () => {
     const { service, prisma } = makeAdminService();
     const row = await service.setLocked(manager, TARGET_ID, true);
-    expect(prisma.user.updateMany.mock.calls[0][0].data).toEqual({ status: 'locked' });
+    expect(prisma.user.updateMany.mock.calls[0][0].data).toEqual({
+      status: 'locked',
+      lockedAt: expect.any(Date),
+      lockReason: 'admin',
+    });
     expect(row).toEqual({
       id: TARGET_ID,
       employeeCode: 'S-00001',
@@ -243,7 +262,28 @@ describe('UsersService.setLocked — quy tắc khóa/mở khóa', () => {
   it('mở khóa người đang khóa → status active', async () => {
     const { service, prisma } = makeAdminService(targetRow('staff', 'locked'));
     await service.setLocked(manager, TARGET_ID, false);
-    expect(prisma.user.updateMany.mock.calls[0][0].data).toEqual({ status: 'active' });
+    expect(prisma.user.updateMany.mock.calls[0][0].data).toEqual({
+      status: 'active',
+      failedLoginCount: 0,
+      lockedAt: null,
+      lockReason: null,
+    });
+  });
+
+  it('admin lock revokes every session of the target; unlock revokes nothing', async () => {
+    const locking = makeAdminService();
+    await locking.service.setLocked(manager, TARGET_ID, true);
+    expect(locking.sessions.revokeAllForUser).toHaveBeenCalledWith(TARGET_ID, expect.anything(), expect.any(Date));
+
+    const unlocking = makeAdminService(targetRow('staff', 'locked'));
+    await unlocking.service.setLocked(manager, TARGET_ID, false);
+    expect(unlocking.sessions.revokeAllForUser).not.toHaveBeenCalled();
+  });
+
+  it('a lock that writes no row (target changed meanwhile) revokes nothing → 404', async () => {
+    const { service, sessions } = makeAdminService(targetRow('staff'), 0);
+    await expect(service.setLocked(manager, TARGET_ID, true)).rejects.toBeInstanceOf(NotFoundException);
+    expect(sessions.revokeAllForUser).not.toHaveBeenCalled();
   });
 
   it('tìm người bị thao tác kèm bộ lọc phạm vi của actor (lọc ở câu truy vấn)', async () => {

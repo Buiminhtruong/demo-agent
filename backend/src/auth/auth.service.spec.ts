@@ -88,12 +88,28 @@ function setup(opts: { users?: FakeUser[]; maxAttempts?: number } = {}) {
   };
   const prisma: Record<string, unknown> = {
     user: userApi,
-    $queryRaw: jest.fn(async (_strings: TemplateStringsArray, code: string) =>
-      users
+    // Single-threaded, so each call is atomic like the real UPDATE ... RETURNING.
+    $queryRaw: jest.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      const sql = strings.join('?');
+      if (sql.includes('failed_login_count + 1')) {
+        const [id, max] = values as [string, number];
+        const u = users.find((x) => x.id === id && x.status === 'active' && x.failedLoginCount < max);
+        if (!u) return [];
+        u.failedLoginCount += 1;
+        return [{ failed_login_count: u.failedLoginCount }];
+      }
+      const code = values[0] as string;
+      return users
         .filter((u) => u.employeeCode.toLowerCase() === code.toLowerCase())
         .slice(0, 2)
-        .map((u) => ({ id: u.id })),
-    ),
+        .map((u) => ({ id: u.id }));
+    }),
+    $executeRaw: jest.fn(async (strings: TemplateStringsArray, id: string) => {
+      if (!strings.join('?').includes('GREATEST(failed_login_count - 1, 0)')) throw new Error('unexpected SQL');
+      const u = users.find((x) => x.id === id);
+      if (u) u.failedLoginCount = Math.max(u.failedLoginCount - 1, 0);
+      return u ? 1 : 0;
+    }),
     $transaction: jest.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma)),
   };
 
@@ -284,6 +300,41 @@ describe('AuthService.login', () => {
     expect(t.audit.filter((e) => e.action === 'account_locked')).toHaveLength(0);
   });
 
+  it('20 parallel wrong passwords → the verifier answers at most 5, one account_locked', async () => {
+    const t = setup();
+    t.setVerifier('invalid');
+    const results = await Promise.all(
+      Array.from({ length: 20 }, () => t.login('wrong').then(() => null, (e: AppException) => e.code)),
+    );
+    expect(t.verifier.verify).toHaveBeenCalledTimes(5);
+    expect(results.filter((c) => c === ERROR_CODES.INVALID_CREDENTIALS)).toHaveLength(4);
+    expect(results.filter((c) => c === ERROR_CODES.ACCOUNT_LOCKED)).toHaveLength(16);
+    expect(t.users[0]).toMatchObject({ status: 'locked', failedLoginCount: 5 });
+    expect(t.audit.filter((e) => e.action === 'account_locked')).toHaveLength(1);
+  });
+
+  it('no attempt slot left (all held / limit lowered) → 403, verifier not called, login_blocked', async () => {
+    const t = setup({ users: [makeUser({ failedLoginCount: 5 })], maxAttempts: 5 });
+    await expectCode(t.login(), 403, ERROR_CODES.ACCOUNT_LOCKED);
+    expect(t.verifier.verify).not.toHaveBeenCalled();
+    expect(t.users[0]).toMatchObject({ status: 'active', failedLoginCount: 5 });
+    expect(t.audit).toEqual([
+      expect.objectContaining({ action: 'login_blocked', details: { reason: 'attempt_limit' } }),
+    ]);
+  });
+
+  it('the attempt slot is reserved before asking Auth0', async () => {
+    const t = setup();
+    let countSeenByVerifier = -1;
+    t.verifier.verify.mockImplementationOnce(async () => {
+      countSeenByVerifier = t.users[0].failedLoginCount;
+      return 'ok';
+    });
+    await t.login();
+    expect(countSeenByVerifier).toBe(1);
+    expect(t.users[0].failedLoginCount).toBe(0);
+  });
+
   it('uses the max attempts from app settings (3)', async () => {
     const t = setup({ maxAttempts: 3 });
     t.setVerifier('invalid');
@@ -403,6 +454,18 @@ describe('AuthService.logout / forceLogout', () => {
         details: { revokedSessions: 1 },
       }),
     ]);
+  });
+
+  it.each<[string, AuthUser, string]>([
+    ['area admin on a peer area admin', { id: 'a1', role: 'area_admin', facilityId: 'ao', regionId: 'r1' }, 'area_admin'],
+    ['facility manager on another facility manager', { id: 'm1', role: 'facility_manager', facilityId: 'fac-1', regionId: 'r1' }, 'facility_manager'],
+    ['facility manager on an hq admin', { id: 'm1', role: 'facility_manager', facilityId: 'fac-1', regionId: 'r1' }, 'hq_admin'],
+  ])('forceLogout: %s → 404 (role not lockable), nothing revoked', async (_label, who, role) => {
+    const t = setup({ users: [makeUser({ role })] });
+    t.sessions.push({ userId: UUID, token: 'a', revoked: false });
+    await expect(t.service.forceLogout(who, UUID, t.ctx)).rejects.toBeInstanceOf(NotFoundException);
+    expect(t.sessions[0].revoked).toBe(false);
+    expect(t.audit).toEqual([]);
   });
 
   it('forceLogout revokes every session of the target and audits force_logout', async () => {

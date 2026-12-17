@@ -47,6 +47,35 @@ describe('audit_logs and user lock columns (real database)', () => {
     expect(after).toMatchObject({ action: 'logout', ip: '203.0.113.1', details: {} });
   });
 
+  // The trigger lets an UPDATE through only when it changes nothing but actor_user_id /
+  // target_user_id to NULL (needed for the FK ON DELETE SET NULL). It cannot tell that FK action
+  // from a manual `SET actor_user_id = NULL`, so such a manual update is accepted too.
+  it('changing actor_user_id to a different user is rejected by the trigger', async () => {
+    const a = await prisma.user.create({
+      data: { employeeCode: 'AUD-ACT-A', name: 'a', role: 'staff', facilityId },
+    });
+    const b = await prisma.user.create({
+      data: { employeeCode: 'AUD-ACT-B', name: 'b', role: 'staff', facilityId },
+    });
+    const row = await prisma.auditLog.create({ data: { action: 'logout', actorUserId: a.id } });
+    await expect(
+      prisma.$executeRaw`UPDATE audit_logs SET actor_user_id = ${b.id}::uuid WHERE id = ${row.id}::uuid`,
+    ).rejects.toThrow(/append-only/);
+    const after = await prisma.auditLog.findUniqueOrThrow({ where: { id: row.id } });
+    expect(after.actorUserId).toBe(a.id);
+  });
+
+  it('a manual UPDATE setting actor_user_id to NULL succeeds (indistinguishable from FK SET NULL)', async () => {
+    const a = await prisma.user.create({
+      data: { employeeCode: 'AUD-NUL-A', name: 'a', role: 'staff', facilityId },
+    });
+    const row = await prisma.auditLog.create({ data: { action: 'logout', actorUserId: a.id } });
+    const count = await prisma.$executeRaw`UPDATE audit_logs SET actor_user_id = NULL WHERE id = ${row.id}::uuid`;
+    expect(count).toBe(1);
+    const after = await prisma.auditLog.findUniqueOrThrow({ where: { id: row.id } });
+    expect(after).toMatchObject({ action: 'logout', actorUserId: null });
+  });
+
   it('deleting a user keeps their audit rows (actor/target become null)', async () => {
     const user = await prisma.user.create({
       data: { employeeCode: 'AUD-DEL', name: 'x', role: 'staff', facilityId },

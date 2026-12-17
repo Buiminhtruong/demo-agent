@@ -12,6 +12,7 @@ import {
   type PasswordVerifier,
 } from '../src/auth/password-verifier';
 import { hashToken } from '../src/auth/sessions.service';
+import { UsersService } from '../src/users/users.service';
 import { APP_CONFIG, AppConfig } from '../src/common/config/app-config';
 import { tokyoToday } from '../src/common/time/tokyo-date';
 
@@ -33,7 +34,9 @@ class FakePasswordVerifier implements PasswordVerifier {
 
 /** Seed users whose state the tests change (reset before each test). */
 const TARGETS = ['S-00002', 'S-00003', 'S-00004', 'S-00005', 'S-00006', 'S-00007', 'S-00008'];
-const ACTORS = ['T-HQ-01', 'T-AREA-01', 'T-STAFF-01'];
+const ACTORS = ['T-HQ-01', 'T-AREA-01', 'T-FAC-01', 'T-STAFF-01'];
+/** Extra users created by this file (the seed has one area admin per region, one manager per facility). */
+const extra = { areaAdmin: 'E2E-AUTH-AREA-2', facilityManager: 'E2E-AUTH-FM-2' };
 
 describe('Login, sessions and force logout over HTTP (real test database)', () => {
   const prisma = new PrismaClient({ datasourceUrl: process.env.DATABASE_URL });
@@ -76,10 +79,32 @@ describe('Login, sessions and force logout over HTTP (real test database)', () =
       orderBy: { employeeCode: 'asc' },
     });
     otherRegionUser = other.employeeCode;
+
+    const areaOffice = await prisma.facility.findUniqueOrThrow({ where: { code: 'AO-01' } });
+    const testFacility = await prisma.facility.findUniqueOrThrow({ where: { code: 'F-TEST-01' } });
+    await prisma.user.deleteMany({ where: { employeeCode: { in: Object.values(extra) } } });
+    await prisma.user.createMany({
+      data: [
+        {
+          employeeCode: extra.areaAdmin,
+          name: 'E2E area admin 2',
+          email: 'e2e-auth-area-2@example.com',
+          role: 'area_admin',
+          facilityId: areaOffice.id,
+        },
+        {
+          employeeCode: extra.facilityManager,
+          name: 'E2E facility manager 2',
+          email: 'e2e-auth-fm-2@example.com',
+          role: 'facility_manager',
+          facilityId: testFacility.id,
+        },
+      ],
+    });
   }, 60_000);
 
   beforeEach(async () => {
-    const codes = [...TARGETS, ...ACTORS, otherRegionUser];
+    const codes = [...TARGETS, ...ACTORS, otherRegionUser, ...Object.values(extra)];
     const users = await prisma.user.findMany({ where: { employeeCode: { in: codes } } });
     const ids = users.map((u) => u.id);
     await prisma.user.updateMany({
@@ -97,6 +122,7 @@ describe('Login, sessions and force logout over HTTP (real test database)', () =
   });
 
   afterAll(async () => {
+    await prisma.user.deleteMany({ where: { employeeCode: { in: Object.values(extra) } } });
     await prisma.appSetting.deleteMany({ where: { key: 'login_max_attempts' } });
     await app.close();
     await prisma.$disconnect();
@@ -151,13 +177,14 @@ describe('Login, sessions and force logout over HTTP (real test database)', () =
     });
 
     it('wrong password → 401 INVALID_CREDENTIALS, count +1, login_failed with ip', async () => {
-      const res = await login('S-00003', 'wrong');
+      const res = await login('S-00003', 'wrong', 'Galaxy Tab');
       expect(res.status).toBe(401);
       expect(res.body).toEqual({ code: 'INVALID_CREDENTIALS', message: 'Invalid credentials' });
       expect((await userOf('S-00003')).failedLoginCount).toBe(1);
       const rows = await auditFor('S-00003', 'login_failed');
       expect(rows).toHaveLength(1);
-      expect(rows[0].ip).toEqual(expect.any(String));
+      expect(rows[0].ip).toMatch(/127\.0\.0\.1|::1/);
+      expect(rows[0].device).toBe('Galaxy Tab');
       expect(rows[0].details).toEqual({ reason: 'invalid_password', failedCount: 1 });
       expect(JSON.stringify(rows)).not.toContain('wrong');
     });
@@ -187,7 +214,7 @@ describe('Login, sessions and force logout over HTTP (real test database)', () =
         expect(res.status).toBe(401);
         expect(res.body.code).toBe('INVALID_CREDENTIALS');
       }
-      const fifth = await login('S-00004', 'wrong-5');
+      const fifth = await login('S-00004', 'wrong-5', 'Kiosk 3');
       expect(fifth.status).toBe(403);
       expect(fifth.body).toEqual({ code: 'ACCOUNT_LOCKED', message: 'Account locked' });
 
@@ -196,7 +223,11 @@ describe('Login, sessions and force logout over HTTP (real test database)', () =
       expect(user.lockedAt).toBeInstanceOf(Date);
       const locked = await auditFor('S-00004', 'account_locked');
       expect(locked).toHaveLength(1);
-      expect(locked[0]).toMatchObject({ actorUserId: null });
+      expect(locked[0]).toMatchObject({
+        actorUserId: null,
+        device: 'Kiosk 3',
+        ip: expect.stringMatching(/127\.0\.0\.1|::1/),
+      });
       expect(locked[0].details).toEqual({
         reason: 'too_many_failures',
         failedCount: 5,
@@ -226,6 +257,46 @@ describe('Login, sessions and force logout over HTTP (real test database)', () =
       expect((await userOf('S-00005')).status).toBe('locked');
     });
 
+    it('20 parallel wrong logins → Auth0 asked at most 5 times, exactly one account_locked, status locked', async () => {
+      const results = await Promise.all(
+        Array.from({ length: 20 }, (_v, i) => login('S-00004', `parallel-${i}`)),
+      );
+      expect(verifier.calls.length).toBeLessThanOrEqual(5);
+      expect(results.every((r) => r.status === 401 || r.status === 403)).toBe(true);
+      expect(results.filter((r) => r.status === 401).length).toBeLessThanOrEqual(4);
+      const user = await userOf('S-00004');
+      expect(user).toMatchObject({ status: 'locked', lockReason: 'too_many_failures', failedLoginCount: 5 });
+      expect(await auditFor('S-00004', 'account_locked')).toHaveLength(1);
+      expect(await auditFor('S-00004', 'login_failed')).toHaveLength(verifier.calls.length);
+    });
+
+    it('admin lock ends sessions; admin unlock clears the streak so one wrong password is only a 401', async () => {
+      const users = app.get(UsersService);
+      const hq = await prisma.user.findUniqueOrThrow({ where: { employeeCode: 'T-HQ-01' } });
+      const admin = { id: hq.id, role: hq.role, facilityId: hq.facilityId, regionId: null };
+      const token = await tokenOf('S-00005');
+      for (let i = 0; i < 4; i++) await login('S-00005', 'x');
+
+      await users.setLocked(admin, (await userOf('S-00005')).id, true);
+      expect(await userOf('S-00005')).toMatchObject({ status: 'locked', lockReason: 'admin' });
+      expect((await userOf('S-00005')).lockedAt).toBeInstanceOf(Date);
+      expect((await me(token)).status).toBe(401);
+      const session = await prisma.userSession.findUniqueOrThrow({ where: { tokenHash: hashToken(token) } });
+      expect(session.revokedAt).toBeInstanceOf(Date);
+
+      await users.setLocked(admin, (await userOf('S-00005')).id, false);
+      expect(await userOf('S-00005')).toMatchObject({
+        status: 'active',
+        failedLoginCount: 0,
+        lockedAt: null,
+        lockReason: null,
+      });
+      const res = await login('S-00005', 'wrong');
+      expect(res.status).toBe(401);
+      expect(res.body.code).toBe('INVALID_CREDENTIALS');
+      expect((await userOf('S-00005')).status).toBe('active');
+    });
+
     it('success after 2 failures resets the count', async () => {
       await login('S-00005', 'x');
       await login('S-00005', 'x');
@@ -242,6 +313,23 @@ describe('Login, sessions and force logout over HTTP (real test database)', () =
       expect(verifier.calls).toEqual([]);
       const rows = await auditFor('S-00006', 'login_blocked');
       expect(rows.map((r) => r.details)).toEqual([{ reason: 'retired' }]);
+    });
+
+    it('existing session of a user who then retires → 401', async () => {
+      const token = await tokenOf('S-00006');
+      await prisma.user.update({ where: { employeeCode: 'S-00006' }, data: { status: 'retired' } });
+      const res = await me(token);
+      expect(res.status).toBe(401);
+      expect(res.body.code).toBe('UNAUTHORIZED');
+    });
+
+    it('existing session of a user whose lock date becomes today → 401', async () => {
+      const token = await tokenOf('S-00006');
+      await prisma.user.update({
+        where: { employeeCode: 'S-00006' },
+        data: { lockDate: new Date(`${tokyoToday()}T00:00:00Z`) },
+      });
+      expect((await me(token)).status).toBe(401);
     });
 
     it('lock date today (Tokyo) → 403 ACCOUNT_LOCKED', async () => {
@@ -387,6 +475,32 @@ describe('Login, sessions and force logout over HTTP (real test database)', () =
       expect(res.body.code).toBe('NOT_FOUND');
       expect((await me(victim)).status).toBe(200);
       expect(await auditFor(otherRegionUser, 'force_logout')).toHaveLength(0);
+    });
+
+    it('area admin on a peer area admin of the same region → 404 (role rank)', async () => {
+      const area = await tokenOf('T-AREA-01');
+      const peerCode = extra.areaAdmin;
+      const victim = await tokenOf(peerCode);
+      const res = await forceLogout(area, (await userOf(peerCode)).id);
+      expect(res.status).toBe(404);
+      expect(res.body.code).toBe('NOT_FOUND');
+      expect((await me(victim)).status).toBe(200);
+    });
+
+    it('facility manager on another facility manager of the same facility → 404 (role rank)', async () => {
+      const fac = await tokenOf('T-FAC-01');
+      const victim = await tokenOf(extra.facilityManager);
+      const res = await forceLogout(fac, (await userOf(extra.facilityManager)).id);
+      expect(res.status).toBe(404);
+      expect((await me(victim)).status).toBe(200);
+    });
+
+    it('facility manager on a staff member of their facility → 204', async () => {
+      const fac = await tokenOf('T-FAC-01');
+      const victim = await tokenOf('T-STAFF-01');
+      const res = await forceLogout(fac, (await userOf('T-STAFF-01')).id);
+      expect(res.status).toBe(204);
+      expect((await me(victim)).status).toBe(401);
     });
 
     it('area admin on a user of their own region → 204', async () => {

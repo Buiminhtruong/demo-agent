@@ -9,6 +9,7 @@ import { isLockDateReached } from '../common/time/tokyo-date';
 import type { AuthUser } from '../permissions/current-user';
 import { ScopeService } from '../permissions/scope.service';
 import { SettingsService } from '../permissions/settings.service';
+import { lockableRoles } from '../users/users.service';
 import { PASSWORD_VERIFIER, type PasswordVerifier } from './password-verifier';
 import { SessionsService } from './sessions.service';
 
@@ -102,20 +103,39 @@ export class AuthService {
       throw accountLocked();
     }
 
-    // Throws ServiceUnavailableException when Auth0 cannot answer: propagated as 503 untouched.
-    const result = await this.verifier.verify({
-      username: user.employeeCode,
-      password: input.password,
-      ip: ctx.ip,
-    });
+    // Reserve an attempt slot BEFORE asking Auth0: parallel guesses can never get more than
+    // `maxAttempts` answers. Each slot is either cleared (right password), kept (wrong password)
+    // or given back (no answer).
+    const maxAttempts = await this.settings.getLoginMaxAttempts();
+    const attempt = await this.reserveAttempt(user.id, maxAttempts);
+    if (attempt === null) {
+      // No slot left: the account was locked meanwhile, or every remaining slot is held by an
+      // attempt still waiting for Auth0. Not locked here, since one of those may be right.
+      await this.audit.record({ ...self, action: 'login_blocked', details: { reason: 'attempt_limit' } });
+      throw accountLocked();
+    }
+
+    let result: Awaited<ReturnType<PasswordVerifier['verify']>>;
+    try {
+      result = await this.verifier.verify({
+        username: user.employeeCode,
+        password: input.password,
+        ip: ctx.ip,
+      });
+    } catch (err) {
+      // Auth0 could not answer (503): not a failed attempt.
+      await this.releaseAttempt(user.id);
+      throw err;
+    }
 
     switch (result) {
       case 'ok':
         return this.succeed(user, self);
       case 'invalid':
-        return this.fail(user, self);
+        return this.fail(self, attempt, maxAttempts);
       case 'too_many_attempts':
-        // Auth0's own per user + IP block. Our counter is left as is.
+        // Auth0's own per user + IP block: not counted by us.
+        await this.releaseAttempt(user.id);
         await this.audit.record({ ...self, action: 'login_blocked', details: { reason: 'auth0_blocked' } });
         throw accountLocked();
       case 'mfa_required':
@@ -124,6 +144,7 @@ export class AuthService {
         await this.prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: 0 } });
         throw mfaRequired();
       default:
+        await this.releaseAttempt(user.id);
         throw new Error(`Unexpected password check result: ${String(result)}`);
     }
   }
@@ -144,8 +165,9 @@ export class AuthService {
 
   /**
    * Revokes every session of `targetUserId`: the next request from any of their devices gets 401.
-   * The route requires `account.manage`; here the target must be inside the actor's scope
-   * (out of scope or missing → 404, so existence is not revealed).
+   * The route requires `account.manage`; here the target must be inside the actor's scope and of
+   * a role the actor may lock (same rule as `UsersService.setLocked`). Out of scope, role not
+   * allowed or missing → 404, so existence is not revealed.
    */
   async forceLogout(
     actor: AuthUser,
@@ -155,10 +177,11 @@ export class AuthService {
     if (!uuidSchema.safeParse(targetUserId).success) throw new NotFoundException('Not found');
     const target = await this.prisma.user.findUnique({
       where: { id: targetUserId },
-      select: { id: true, facilityId: true },
+      select: { id: true, facilityId: true, role: true },
     });
     if (!target) throw new NotFoundException('Not found');
     await this.scope.assertCan(actor, 'account.manage', { facilityId: target.facilityId });
+    if (!lockableRoles(actor.role).includes(target.role)) throw new NotFoundException('Not found');
 
     return this.prisma.$transaction(async (tx) => {
       const revokedSessions = await this.sessions.revokeAllForUser(target.id, tx);
@@ -236,8 +259,28 @@ export class AuthService {
     };
   }
 
+  /**
+   * Atomically takes one attempt slot: +1 on failed_login_count only while the account is active
+   * and below the limit. Returns the new count, or null when no slot is left.
+   */
+  private async reserveAttempt(userId: string, maxAttempts: number): Promise<number | null> {
+    const rows = await this.prisma.$queryRaw<{ failed_login_count: number }[]>`
+      UPDATE users
+      SET failed_login_count = failed_login_count + 1, updated_at = now()
+      WHERE id = ${userId}::uuid AND status = 'active' AND failed_login_count < ${maxAttempts}
+      RETURNING failed_login_count`;
+    return rows.length === 1 ? Number(rows[0].failed_login_count) : null;
+  }
+
+  /** Gives a reserved slot back (never below 0). */
+  private async releaseAttempt(userId: string): Promise<void> {
+    await this.prisma.$executeRaw`
+      UPDATE users SET failed_login_count = GREATEST(failed_login_count - 1, 0)
+      WHERE id = ${userId}::uuid`;
+  }
+
+  /** Wrong password: the reserved slot stays counted; the slot that reaches the limit locks. */
   private async fail(
-    user: LoginUser,
     self: {
       ip: string | null;
       device: string | null;
@@ -245,36 +288,30 @@ export class AuthService {
       targetUserId: string;
       facilityId: string;
     },
+    failedCount: number,
+    maxAttempts: number,
   ): Promise<never> {
-    // Atomic increment: concurrent wrong attempts each get a distinct new value.
-    const { failedLoginCount } = await this.prisma.user.update({
-      where: { id: user.id },
-      data: { failedLoginCount: { increment: 1 } },
-      select: { failedLoginCount: true },
-    });
     await this.audit.record({
       ...self,
       action: 'login_failed',
-      details: { reason: 'invalid_password', failedCount: failedLoginCount },
+      details: { reason: 'invalid_password', failedCount },
     });
-
-    const maxAttempts = await this.settings.getLoginMaxAttempts();
-    if (failedLoginCount < maxAttempts) throw invalidCredentials();
+    if (failedCount < maxAttempts) throw invalidCredentials();
 
     await this.prisma.$transaction(async (tx) => {
       // Only the attempt that flips active → locked writes account_locked (exactly once).
       const { count } = await tx.user.updateMany({
-        where: { id: user.id, status: 'active' },
+        where: { id: self.targetUserId, status: 'active' },
         data: { status: 'locked', lockedAt: new Date(), lockReason: TOO_MANY_FAILURES },
       });
       if (count !== 1) return;
-      const revokedSessions = await this.sessions.revokeAllForUser(user.id, tx);
+      const revokedSessions = await this.sessions.revokeAllForUser(self.targetUserId, tx);
       await this.audit.record(
         {
           ...self,
           action: 'account_locked',
           actorUserId: null,
-          details: { reason: TOO_MANY_FAILURES, failedCount: failedLoginCount, revokedSessions },
+          details: { reason: TOO_MANY_FAILURES, failedCount, revokedSessions },
         },
         tx,
       );

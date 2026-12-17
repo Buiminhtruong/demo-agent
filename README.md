@@ -82,7 +82,7 @@ App gọi `POST /auth/login` của backend (mã nhân viên + mật khẩu); bac
 
 Cài đặt tenant (chạy lại nhiều lần không sao; không tạo dữ liệu `trial-*`):
 
-- `node scripts/auth0-setup/setup.mjs`: tạo/cập nhật connection (tên đăng nhập bắt buộc, email không bắt buộc, tắt tự đăng ký), bật grant password cho app đăng nhập, đặt khóa sau 5 lần sai (đếm theo người + IP).
+- `node scripts/auth0-setup/setup.mjs`: tạo/cập nhật connection (tên đăng nhập bắt buộc, email không bắt buộc, tắt tự đăng ký), bật grant password cho app đăng nhập, đặt Auth0 tự chặn sau 10 lần sai (đếm theo người + IP) — bằng mức cao nhất của `login_max_attempts`, để khóa theo người của backend luôn chạy trước.
 - `node scripts/auth0-setup/setup.mjs --users`: làm thêm bước trên và tạo/cập nhật 4 tài khoản test T-HQ-01, T-AREA-01, T-FAC-01, T-STAFF-01 (tên đăng nhập Auth0 = mã viết thường). Tài khoản đã có thì bị đặt lại mật khẩu về `SEED_TEST_PASSWORD`.
 - Kịch bản in mỗi bước một dòng `ok` / `updated` / `created`, không in mật khẩu hay token. Thiếu biến thì chỉ in tên biến thiếu.
 - Nếu kịch bản báo không đặt được "Trust Token Endpoint IP Header", tự bật trong Auth0 Dashboard: Applications, chọn app, Settings, Advanced.
@@ -93,6 +93,8 @@ Thiếu biến Auth0 thì backend vẫn khởi động bình thường, nhưng `
 API:
 
 - `POST /auth/login` (`{ employeeCode, password, device? }`) → `{ token, expiresAt, user }`; sai mã/mật khẩu → 401 `INVALID_CREDENTIALS`, tài khoản bị khóa → 403 `ACCOUNT_LOCKED` (sai liên tiếp đủ số lần trong cài đặt `login_max_attempts`, mặc định 5, thì bị khóa, quản trị mở).
+- Mã đang bị khóa / đã nghỉ trả 403 còn mã không tồn tại trả 401: chấp nhận theo thiết kế để người bị khóa thấy đúng thông báo khóa.
+- Nhật ký đăng nhập sai với mã không tồn tại lưu nguyên mã đã gõ (tối đa 64 ký tự).
 - `POST /auth/logout` (gửi kèm `Authorization: Bearer <token>`) → 204, thu hồi phiên hiện tại.
 - `POST /users/:id/force-logout` (quản trị trong phạm vi của mình) → 204, mọi máy của người đó nhận 401 ở request kế tiếp.
 
