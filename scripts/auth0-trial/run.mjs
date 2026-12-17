@@ -109,22 +109,25 @@ export async function ensureApp(client) {
   return { client_id: res.data.client_id, reused: false };
 }
 
-async function enableClient(client, conn, appClientId, notes) {
+// Enables the trial app and the management client on the connection.
+// The management client must be enabled too, or POST /api/v2/users is rejected for this connection.
+async function enableClients(client, conn, clientIds, notes) {
   const r = await client.mgmt('PATCH', `/api/v2/connections/${conn.id}/clients`, {
-    body: [{ client_id: appClientId, status: true }],
+    body: clientIds.map((id) => ({ client_id: id, status: true })),
     allow: [400, 403, 404],
   });
   if (r.ok) {
-    notes.push(`${conn.name}: app enabled via /connections/{id}/clients`);
+    notes.push(`${conn.name}: app and management client enabled via /connections/{id}/clients`);
     return;
   }
   const current = conn.enabled_clients ?? [];
-  if (current.includes(appClientId)) {
-    notes.push(`${conn.name}: app already in enabled_clients`);
+  const missing = clientIds.filter((id) => !current.includes(id));
+  if (missing.length === 0) {
+    notes.push(`${conn.name}: app and management client already in enabled_clients`);
     return;
   }
-  await client.mgmt('PATCH', `/api/v2/connections/${conn.id}`, { body: { enabled_clients: [...current, appClientId] } });
-  notes.push(`${conn.name}: app enabled via enabled_clients (/clients endpoint gave ${r.status})`);
+  await client.mgmt('PATCH', `/api/v2/connections/${conn.id}`, { body: { enabled_clients: [...current, ...missing] } });
+  notes.push(`${conn.name}: enabled via enabled_clients (/clients endpoint gave ${r.status})`);
 }
 
 export async function ensureConnection(client, name, options, appClientId, notes = []) {
@@ -137,11 +140,11 @@ export async function ensureConnection(client, name, options, appClientId, notes
     conn = { ...conn, ...r.data };
   } else {
     const r = await client.mgmt('POST', '/api/v2/connections', {
-      body: { name, strategy: 'auth0', options, enabled_clients: [appClientId] },
+      body: { name, strategy: 'auth0', options, enabled_clients: [appClientId, client.clientId].filter(Boolean) },
     });
     conn = r.data;
   }
-  await enableClient(client, conn, appClientId, notes);
+  await enableClients(client, conn, [appClientId, client.clientId].filter(Boolean), notes);
   return { id: conn.id, name: conn.name, reused };
 }
 

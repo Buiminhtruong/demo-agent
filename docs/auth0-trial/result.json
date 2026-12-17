@@ -1,0 +1,469 @@
+{
+  "ticket": 22224,
+  "generatedAt": "2026-12-17T08:02:52.988Z",
+  "runId": "9aa3aa+af327c+f1a57f",
+  "domain": "dev-qyn7dtqkpzri5e84.jp.auth0.com",
+  "options": {
+    "note": "merged from 3 runs: p6, p2-p5, p1"
+  },
+  "setup": {
+    "notes": [
+      "shisetsu-trial-db: app and management client enabled via /connections/{id}/clients"
+    ],
+    "app": {
+      "name": "shisetsu-trial-app",
+      "client_id": "xbYP7A06RCSnpw7B3wtUrluYRmanh8Ml",
+      "reused": true
+    },
+    "connection": {
+      "id": "con_W6POorBXZXVeXiOq",
+      "name": "shisetsu-trial-db",
+      "reused": true
+    }
+  },
+  "points": [
+    {
+      "id": "p1",
+      "title": "Email 2-step code",
+      "status": "ok",
+      "findings": [
+        "Emailed code returned tokens.",
+        "User without mfa_required got tokens directly.",
+        "Remember device for 30 days is not available with password grant."
+      ],
+      "evidence": {
+        "emailFactor": {
+          "status": 200,
+          "keys": [
+            "enabled"
+          ]
+        },
+        "action": {
+          "reused": true,
+          "status": "built",
+          "alreadyBound": true,
+          "id": "aa92e986-b2fd-494e-84ba-0645c7e9256e"
+        },
+        "plainLogin": {
+          "status": 200,
+          "keys": [
+            "access_token",
+            "expires_in",
+            "id_token",
+            "refresh_token",
+            "scope",
+            "token_type"
+          ]
+        },
+        "mfaLogin": {
+          "status": 403,
+          "error": "mfa_required",
+          "description": "Multifactor authentication required",
+          "keys": [
+            "error",
+            "error_description",
+            "mfa_token"
+          ]
+        },
+        "authenticators": {
+          "status": 200,
+          "items": [
+            {
+              "type": "oob",
+              "channel": "email",
+              "active": true
+            }
+          ]
+        },
+        "challenge": {
+          "status": 200,
+          "keys": [
+            "binding_method",
+            "challenge_type",
+            "oob_code"
+          ]
+        },
+        "codeSource": "otp-file",
+        "verify": {
+          "status": 200,
+          "keys": [
+            "access_token",
+            "expires_in",
+            "id_token",
+            "refresh_token",
+            "scope",
+            "token_type"
+          ]
+        }
+      },
+      "durationMs": 76347,
+      "runId": "f1a57f",
+      "generatedAt": "2026-12-17T08:02:52.988Z"
+    },
+    {
+      "id": "p2",
+      "title": "Staff ID login (custom screen)",
+      "status": "ok",
+      "findings": [
+        "Staff ID + password login returned access_token and id_token.",
+        "Wrong password returned invalid_grant.",
+        "Upper-case username login: works."
+      ],
+      "evidence": {
+        "username": "trial-staff-01",
+        "goodLogin": {
+          "status": 200,
+          "keys": [
+            "access_token",
+            "expires_in",
+            "id_token",
+            "refresh_token",
+            "scope",
+            "token_type"
+          ]
+        },
+        "badLogin": {
+          "status": 403,
+          "error": "invalid_grant",
+          "description": "Wrong email or password.",
+          "keys": [
+            "error",
+            "error_description"
+          ]
+        },
+        "upperCaseLogin": {
+          "status": 200,
+          "keys": [
+            "access_token",
+            "expires_in",
+            "id_token",
+            "refresh_token",
+            "scope",
+            "token_type"
+          ]
+        }
+      },
+      "durationMs": 1543,
+      "runId": "af327c",
+      "generatedAt": "2026-12-17T07:57:07.479Z"
+    },
+    {
+      "id": "p3",
+      "title": "Account without email",
+      "status": "ok",
+      "findings": [
+        "Main connection rejects a user with no email: 400 Bad Request Missing properties: email",
+        "Flexible identifiers connection accepts a user with no email.",
+        "A user with no email can log in.",
+        "Email 2-step is not possible for a user with no email."
+      ],
+      "evidence": {
+        "mainCreate": {
+          "status": 400,
+          "error": "Bad Request",
+          "description": "Missing properties: email",
+          "keys": [
+            "error",
+            "errorCode",
+            "message",
+            "statusCode"
+          ]
+        },
+        "flexVariants": [
+          {
+            "name": "username only",
+            "ok": true
+          }
+        ],
+        "flexCreate": {
+          "status": 201,
+          "keys": [
+            "created_at",
+            "email_verified",
+            "identities",
+            "name",
+            "nickname",
+            "picture",
+            "updated_at",
+            "user_id",
+            "username"
+          ]
+        },
+        "flexLogin": {
+          "status": 200,
+          "keys": [
+            "access_token",
+            "expires_in",
+            "id_token",
+            "refresh_token",
+            "scope",
+            "token_type"
+          ]
+        }
+      },
+      "durationMs": 1602,
+      "runId": "af327c",
+      "generatedAt": "2026-12-17T07:57:07.479Z"
+    },
+    {
+      "id": "p4",
+      "title": "Failed login in logs",
+      "status": "ok",
+      "findings": [
+        "Found 2 failed-login events with user, IP and time.",
+        "Log Streams API available (0 streams); webhook stream could push to audit_logs."
+      ],
+      "evidence": {
+        "attempts": [
+          {
+            "status": 403,
+            "error": "invalid_grant",
+            "description": "Wrong email or password.",
+            "keys": [
+              "error",
+              "error_description"
+            ]
+          },
+          {
+            "status": 403,
+            "error": "invalid_grant",
+            "description": "Wrong email or password.",
+            "keys": [
+              "error",
+              "error_description"
+            ]
+          }
+        ],
+        "logQuery": {
+          "status": 200,
+          "count": 6
+        },
+        "logTypesSeen": [
+          "fp",
+          "fepft",
+          "ss"
+        ],
+        "events": [
+          {
+            "type": "fp",
+            "date": "2026-12-17T07:57:13.399Z",
+            "ip": "2402:800:63a3:eb73:518f:9012:4ee:x",
+            "user_name": "trial-log-01",
+            "user_id": "auth0|6b2395d8485870a9bfee3cf2",
+            "client_name": "shisetsu-trial-app",
+            "description": "Wrong email or password."
+          },
+          {
+            "type": "fp",
+            "date": "2026-12-17T07:57:13.123Z",
+            "ip": "2402:800:63a3:eb73:518f:9012:4ee:x",
+            "user_name": "trial-log-01",
+            "user_id": "auth0|6b2395d8485870a9bfee3cf2",
+            "client_name": "shisetsu-trial-app",
+            "description": "Wrong email or password."
+          }
+        ],
+        "logStreams": {
+          "status": 200,
+          "count": 0
+        }
+      },
+      "durationMs": 1364,
+      "runId": "af327c",
+      "generatedAt": "2026-12-17T07:57:07.479Z"
+    },
+    {
+      "id": "p5",
+      "title": "Lockout after N failures",
+      "status": "ok",
+      "findings": [
+        "Lock counts per user + IP.",
+        "max_attempts changed 10 -> 3 and read back.",
+        "Correct password after 3 wrong ones was blocked (too_many_attempts).",
+        "Unblock via user-blocks API worked; login OK again."
+      ],
+      "evidence": {
+        "before": {
+          "enabled": true,
+          "shields": [
+            "block",
+            "user_notification"
+          ],
+          "mode": "count_per_identifier_and_ip",
+          "max_attempts": 10
+        },
+        "after": {
+          "max_attempts": 3,
+          "mode": "count_per_identifier_and_ip"
+        },
+        "attempts": [
+          {
+            "status": 403,
+            "error": "invalid_grant",
+            "description": "Wrong email or password.",
+            "keys": [
+              "error",
+              "error_description"
+            ]
+          },
+          {
+            "status": 403,
+            "error": "invalid_grant",
+            "description": "Wrong email or password.",
+            "keys": [
+              "error",
+              "error_description"
+            ]
+          },
+          {
+            "status": 403,
+            "error": "invalid_grant",
+            "description": "Wrong email or password.",
+            "keys": [
+              "error",
+              "error_description"
+            ]
+          }
+        ],
+        "blockedLogin": {
+          "status": 429,
+          "error": "too_many_attempts",
+          "description": "Your account has been blocked after multiple consecutive login attempts. We've sent you a notification via your preferred contact method with instructions on how to unblock it.",
+          "keys": [
+            "error",
+            "error_description"
+          ]
+        },
+        "blocks": {
+          "status": 200,
+          "items": [
+            {
+              "identifier": "trial-lock-01",
+              "ip": "2402:800:63a3:eb73:518f:9012:4ee:x",
+              "connection": "shisetsu-trial-db"
+            }
+          ]
+        },
+        "unblock": {
+          "status": 204
+        },
+        "loginAfterUnblock": {
+          "status": 200,
+          "keys": [
+            "access_token",
+            "expires_in",
+            "id_token",
+            "refresh_token",
+            "scope",
+            "token_type"
+          ]
+        },
+        "restored": true
+      },
+      "durationMs": 297558,
+      "runId": "af327c",
+      "generatedAt": "2026-12-17T07:57:07.479Z"
+    },
+    {
+      "id": "p6",
+      "title": "Bulk user creation",
+      "status": "ok",
+      "findings": [
+        "Bulk import: 4000/4000 created, 0 failed, in 803.1s.",
+        "Single create (run 29eb42, after the setup fix): 20/20 in 7.3s (365 ms/user), 429 retries: 0.",
+        "Single create in the 4000 run failed 0/20 because the management client was not yet enabled on the connection (script bug, fixed)."
+      ],
+      "evidence": {
+        "bulk": {
+          "requested": 4000,
+          "inserted": 4000,
+          "updated": 0,
+          "failed": 0,
+          "ms": 803116,
+          "jobs": [
+            {
+              "size": 4000,
+              "status": "completed",
+              "summary": {
+                "failed": 0,
+                "updated": 0,
+                "inserted": 4000,
+                "total": 4000
+              },
+              "ms": 803105
+            }
+          ]
+        },
+        "single": {
+          "count": 20,
+          "created": 0,
+          "ms": 6354,
+          "rateLimited": 1,
+          "errors": [
+            {
+              "status": 400,
+              "error": "Bad Request",
+              "description": "Connection must be enabled for this client to perform single user creation and signup operations (client_id: fC0zB64zezudCkZqZwOFM43dFxmmI05f - connection: shisetsu-trial-db)",
+              "keys": [
+                "error",
+                "errorCode",
+                "message",
+                "statusCode"
+              ]
+            },
+            {
+              "status": 400,
+              "error": "Bad Request",
+              "description": "Connection must be enabled for this client to perform single user creation and signup operations (client_id: fC0zB64zezudCkZqZwOFM43dFxmmI05f - connection: shisetsu-trial-db)",
+              "keys": [
+                "error",
+                "errorCode",
+                "message",
+                "statusCode"
+              ]
+            },
+            {
+              "status": 400,
+              "error": "Bad Request",
+              "description": "Connection must be enabled for this client to perform single user creation and signup operations (client_id: fC0zB64zezudCkZqZwOFM43dFxmmI05f - connection: shisetsu-trial-db)",
+              "keys": [
+                "error",
+                "errorCode",
+                "message",
+                "statusCode"
+              ]
+            }
+          ]
+        }
+      },
+      "durationMs": 809494,
+      "runId": "9aa3aa",
+      "generatedAt": "2026-12-17T07:43:21.090Z"
+    }
+  ],
+  "stats": {
+    "runs": [
+      {
+        "run": "9aa3aa",
+        "requests": 289,
+        "rateLimited": 1
+      },
+      {
+        "run": "af327c",
+        "requests": 39,
+        "rateLimited": 5
+      },
+      {
+        "run": "f1a57f",
+        "requests": 26,
+        "rateLimited": 1
+      },
+      {
+        "run": "29eb42",
+        "note": "p6 with --bulk 50 for single-create speed",
+        "requests": 32,
+        "rateLimited": 0
+      }
+    ]
+  }
+}
