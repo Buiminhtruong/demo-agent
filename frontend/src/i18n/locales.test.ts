@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { ERROR_CODES, ROLES } from '@shisetsu/shared';
 import { LOCALES, DEFAULT_LOCALE } from './locales';
 import { VIETNAMESE_ONLY_LETTERS } from './hardcoded-text';
 
@@ -60,6 +61,20 @@ describe.each(names)('locale %s', (name) => {
       .filter((k) => typeof flat[k] === 'string' && typeof reference[k] === 'string')
       .filter((k) => placeholders(flat[k] as string).join() !== placeholders(reference[k] as string).join());
     expect(mismatched).toEqual([]);
+  });
+});
+
+describe('shared enums have texts', () => {
+  it('has errors.<CODE> for every ERROR_CODES value', () => {
+    const missing = Object.values(ERROR_CODES).filter(
+      (code) => typeof reference[`errors.${code}`] !== 'string',
+    );
+    expect(missing).toEqual([]);
+  });
+
+  it('has roles.<role> for every ROLES value', () => {
+    const missing = ROLES.filter((role) => typeof reference[`roles.${role}`] !== 'string');
+    expect(missing).toEqual([]);
   });
 });
 

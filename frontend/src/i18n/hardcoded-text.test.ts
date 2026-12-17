@@ -1,4 +1,4 @@
-import { findHardcodedText, VIETNAMESE_ONLY_LETTERS } from './hardcoded-text';
+import { findHardcodedText, JAPANESE_LETTERS, VIETNAMESE_ONLY_LETTERS } from './hardcoded-text';
 
 describe('findHardcodedText', () => {
   it('flags literal Japanese text between JSX tags', () => {
@@ -80,6 +80,29 @@ describe('findHardcodedText', () => {
     expect(findHardcodedText(src)).toEqual([]);
   });
 
+  it('flags Japanese string literals outside JSX', () => {
+    expect(findHardcodedText("Alert.alert('削除しますか');")).toEqual([
+      { line: 1, text: "Alert.alert('削除しますか');" },
+    ]);
+    expect(findHardcodedText("const label = '保存';")).toHaveLength(1);
+    expect(findHardcodedText('const a = "ひらがな";')).toHaveLength(1);
+    expect(findHardcodedText('const a = `カタカナ ${x}`;')).toHaveLength(1);
+    expect(findHardcodedText("const a = 'ｶﾀｶﾅ';")).toHaveLength(1);
+    expect(findHardcodedText("const a = 'ok';\nconst b = '漢字';")).toEqual([
+      { line: 2, text: "const b = '漢字';" },
+    ]);
+  });
+
+  it('flags Japanese literals in non-JSX mode too', () => {
+    expect(findHardcodedText("const label = '保存';", { skipJsx: true })).toHaveLength(1);
+    expect(findHardcodedText('<Text>こんにちは</Text>', { skipJsx: true })).toEqual([]);
+  });
+
+  it('does not flag Japanese in comments or plain ASCII literals', () => {
+    const src = ["// 保存する", "/* 削除 */", "const a = 'save';"].join('\n');
+    expect(findHardcodedText(src)).toEqual([]);
+  });
+
   it('does not flag translated text', () => {
     const src = ["<Text>{t('app.name')}</Text>", "<Input placeholder={t('x')} />"].join('\n');
     expect(findHardcodedText(src)).toEqual([]);
@@ -117,6 +140,18 @@ describe('findHardcodedText', () => {
   it('keeps URLs with // in strings from being treated as comments', () => {
     const src = "const u = 'http://x'; const s = 'Đăng';";
     expect(findHardcodedText(src)).toHaveLength(1);
+  });
+});
+
+describe('JAPANESE_LETTERS', () => {
+  it('matches kana, kanji and half-width kana', () => {
+    for (const ch of ['あ', 'ア', 'ー', '漢', '㐀', 'ｱ']) {
+      expect(JAPANESE_LETTERS.test(ch)).toBe(true);
+    }
+  });
+
+  it('does not match ASCII or Vietnamese text', () => {
+    expect(JAPANESE_LETTERS.test('Shisetsu Talk 123 Đăng nhập')).toBe(false);
   });
 });
 

@@ -43,10 +43,10 @@ describe('no hardcoded UI text', () => {
     expect(problems).toEqual([]);
   });
 
-  it('finds no Vietnamese letters in non-JSX source files', () => {
+  it('finds no Vietnamese letters or Japanese literals in non-JSX source files', () => {
     const problems: string[] = [];
     for (const file of tsFiles) {
-      const hits = findHardcodedText(fs.readFileSync(file, 'utf8'), { vietnameseOnly: true });
+      const hits = findHardcodedText(fs.readFileSync(file, 'utf8'), { skipJsx: true });
       for (const hit of hits) problems.push(`${rel(file)}:${hit.line} ${hit.text}`);
     }
     expect(problems).toEqual([]);

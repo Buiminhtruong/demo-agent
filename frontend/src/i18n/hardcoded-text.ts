@@ -20,7 +20,19 @@ export const VIETNAMESE_ONLY_LETTERS = new RegExp(
     .join('')}${String.fromCharCode(0x1ea0)}-${String.fromCharCode(0x1ef9)}]`,
 );
 
-const VIETNAMESE_RUN = new RegExp(
+/** Hiragana, katakana, CJK ideographs (incl. extension A) and half-width kana. */
+export const JAPANESE_LETTERS = new RegExp(
+  `[${[
+    [0x3040, 0x30ff],
+    [0x3400, 0x4dbf],
+    [0x4e00, 0x9fff],
+    [0xff66, 0xff9f],
+  ]
+    .map(([a, b]) => `${String.fromCharCode(a)}-${String.fromCharCode(b)}`)
+    .join('')}]`,
+);
+
+const VIETNAMESE_RUN =new RegExp(
   `${VIETNAMESE_ONLY_LETTERS.source}[^\\s'"\`<>{}]*`,
   'u',
 );
@@ -61,8 +73,8 @@ const LITERAL = '"[^"\\n]*"|\'[^\'\\n]*\'|`[^`]*`';
 const stripQuotes = (lit: string) => lit.slice(1, -1);
 
 export interface FindOptions {
-  /** Only report Vietnamese-only letters (for non-JSX `.ts` files). */
-  vietnameseOnly?: boolean;
+  /** Skip the JSX rules (for non-JSX `.ts` files); literal and Vietnamese-letter rules still run. */
+  skipJsx?: boolean;
 }
 
 export function findHardcodedText(source: string, options: FindOptions = {}): HardcodedTextHit[] {
@@ -78,7 +90,7 @@ export function findHardcodedText(source: string, options: FindOptions = {}): Ha
     }
   };
 
-  if (!options.vietnameseOnly) {
+  if (!options.skipJsx) {
     // 1. Literal text in JSX children: after a `>`, and after each `{...}` that follows such text.
     const reportText = (start: number, text: string) => {
       if (text.trim() === '') return;
@@ -118,8 +130,20 @@ export function findHardcodedText(source: string, options: FindOptions = {}): Ha
     }
   }
 
-  // 3. Vietnamese-only letters anywhere in code.
   const lines = code.split('\n');
+  const reportLine = (i: number) => {
+    // Skip lines already reported by earlier rules to avoid noise.
+    if (hits.some((h) => h.line === i + 1)) return;
+    hits.push({ line: i + 1, text: lines[i].trim() });
+  };
+
+  // 3. Japanese string literals anywhere in code (e.g. `Alert.alert('...')`).
+  const literal = new RegExp(LITERAL, 'g');
+  for (const l of code.matchAll(literal)) {
+    if (JAPANESE_LETTERS.test(l[0])) reportLine(lineOf(code, l.index) - 1);
+  }
+
+  // 4. Vietnamese-only letters anywhere in code.
   lines.forEach((text, i) => {
     const m = VIETNAMESE_RUN.exec(text);
     if (!m) return;

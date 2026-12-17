@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Buffer } from 'node:buffer';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { flatten, screenOf, toCsv, buildRows, HEADER } from './i18n-review-list.mjs';
 
 test('flatten returns dotted keys in file order', () => {
@@ -76,6 +80,19 @@ test('buildRows sorts by screen order then file order, and numbers rows', () => 
     ['app.name', 'auth.login.t', 'chat.list.z', 'chat.list.a', 'admin.other.t', 'admin.dashboard.t'],
   );
   assert.deepEqual(rows.map((r) => r[0]), [1, 2, 3, 4, 5, 6]);
+});
+
+test('committed review CSV matches the current locale files', () => {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  const dir = resolve(root, 'frontend/src/i18n/locales');
+  const ja = JSON.parse(readFileSync(resolve(dir, 'ja.json'), 'utf8'));
+  const vi = JSON.parse(readFileSync(resolve(dir, 'vi.json'), 'utf8'));
+  const expected = toCsv([HEADER, ...buildRows(ja, vi)]);
+  const actual = readFileSync(resolve(root, 'docs/i18n/text-review-list.csv'));
+  assert.ok(
+    Buffer.from(expected, 'utf8').equals(actual),
+    'docs/i18n/text-review-list.csv is stale: run npm run i18n:list',
+  );
 });
 
 test('buildRows puts Vietnamese before Japanese and leaves review columns empty', () => {

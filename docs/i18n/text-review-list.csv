@@ -498,5 +498,5 @@
 497,A-09 保管・セキュリティ設定 / Cài đặt lưu trữ · bảo mật,admin.security.offHours.weekendHolidays,"Thứ 7, CN · ngày lễ",土日・祝日,,
 498,A-09 保管・セキュリティ設定 / Cài đặt lưu trữ · bảo mật,admin.security.offHours.mute,Dừng,停止,,
 499,A-09 保管・セキュリティ設定 / Cài đặt lưu trữ · bảo mật,admin.security.offHours.notify,Thông báo,通知する,,
-500,A-09 保管・セキュリティ設定 / Cài đặt lưu trữ · bảo mật,admin.security.offHours.note,"Nhân viên có thể tự thay đổi trong cài đặt. Bài bảng tin ""khẩn cấp"" vẫn được gửi ngoài giờ.",職員は各自の設定で変更できます。「重要」の掲示板投稿は時間外でも送信されます。,,
+500,A-09 保管・セキュリティ設定 / Cài đặt lưu trữ · bảo mật,admin.security.offHours.note,"Nhân viên có thể tự thay đổi trong cài đặt. Bài bảng tin ""quan trọng"" vẫn được gửi ngoài giờ.",職員は各自の設定で変更できます。「重要」の掲示板投稿は時間外でも送信されます。,,
 501,A-09 保管・セキュリティ設定 / Cài đặt lưu trữ · bảo mật,admin.security.saved,Đã lưu cài đặt,設定を保存しました,,
