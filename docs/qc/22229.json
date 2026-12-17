@@ -1,0 +1,36 @@
+{
+  "ticket": 22229,
+  "title": "Xác thực 2 bước qua email",
+  "url": "http://redmine-ureru.jv-it.com.vn/issues/22229",
+  "parent": { "ticket": 22222, "title": "P1 Nền tảng" },
+  "manual": false,
+  "later": { "ticket": 22231, "title": "Màn đăng nhập và 2 bước", "screen": "S-02 Xác thực 2 bước" },
+  "criteria": [
+    {
+      "id": "AC-1",
+      "text": "Quản trị viên (gồm trưởng cơ sở) đúng mật khẩu vẫn phải nhập mã 6 số gửi qua email mới vào được.",
+      "auto": ["Quản trị viên đúng mật khẩu nhận yêu cầu nhập mã, email tới đúng địa chỉ", "Nhập đúng mã thì vào được"]
+    },
+    {
+      "id": "AC-2",
+      "text": "Nhân viên tự bật 2 bước cũng phải nhập mã; chưa bật thì vào thẳng.",
+      "auto": ["Nhân viên chưa bật vào thẳng", "Nhân viên đã bật phải nhập mã"]
+    },
+    {
+      "id": "AC-3",
+      "text": "Chọn \"ghi nhớ thiết bị\" thì 30 ngày không phải nhập mã trên máy đó; máy khác vẫn phải nhập.",
+      "auto": ["Máy đã nhớ không bị hỏi mã", "Máy khác hoặc quá 30 ngày thì bị hỏi mã"]
+    },
+    {
+      "id": "AC-4",
+      "text": "Mã sai hoặc hết hạn thì không vào được; \"gửi lại mã\" cho mã mới, mã cũ hết hiệu lực.",
+      "auto": ["Sai mã, hết hạn, sai 5 lần đều bị từ chối", "Gửi lại cho mã mới, mã cũ bị từ chối"]
+    },
+    {
+      "id": "AC-5",
+      "text": "Gửi mã, nhập sai mã, ghi nhớ thiết bị được ghi nhật ký kiểm toán.",
+      "auto": ["Nhật ký có gửi mã, sai mã, ghi nhớ thiết bị kèm IP và thiết bị"]
+    }
+  ],
+  "cases": []
+}
