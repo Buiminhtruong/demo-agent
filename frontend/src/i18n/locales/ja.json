@@ -1,0 +1,659 @@
+{
+  "app": {
+    "name": "施設トーク",
+    "tagline": "AIAIグループ職員専用の業務連絡アプリ",
+    "adminLabel": "管理"
+  },
+  "common": {
+    "ok": "OK",
+    "cancel": "キャンセル",
+    "save": "保存",
+    "saveChanges": "変更を保存",
+    "back": "戻る",
+    "close": "閉じる",
+    "edit": "編集",
+    "delete": "削除",
+    "search": "検索",
+    "send": "送信",
+    "retry": "再試行",
+    "confirm": "確認",
+    "create": "作成",
+    "add": "追加",
+    "change": "変更",
+    "exportCsv": "CSV出力",
+    "all": "すべて",
+    "on": "オン",
+    "off": "オフ",
+    "set": "設定済み",
+    "notSet": "未設定",
+    "optional": "（任意）",
+    "required": "{field}を入力してください",
+    "loading": "読み込み中…",
+    "saving": "保存中…",
+    "saved": "保存しました",
+    "empty": "データがありません",
+    "noResults": "該当する結果はありません",
+    "unknown": "不明",
+    "system": "システム",
+    "today": "今日",
+    "yesterday": "昨日",
+    "filterValue": "{label}: {value}",
+    "personCount": "{count}人",
+    "facilityCount": "{count}施設",
+    "dateShort": "{month}/{day}",
+    "dateWithWeekday": "{month}月{day}日（{weekday}）",
+    "dateRange": "{from}〜{to}",
+    "weekdays": {
+      "sun": "日",
+      "mon": "月",
+      "tue": "火",
+      "wed": "水",
+      "thu": "木",
+      "fri": "金",
+      "sat": "土"
+    },
+    "deleteConfirm": "削除してもよろしいですか？"
+  },
+  "nav": {
+    "chat": "トーク",
+    "board": "掲示板",
+    "settings": "設定",
+    "admin": {
+      "dashboard": "ダッシュボード",
+      "org": "組織管理",
+      "staff": "職員",
+      "csv": "CSV一括登録",
+      "permissions": "権限設定",
+      "groups": "グループ・掲示板",
+      "audit": "監査ログ",
+      "security": "保存・セキュリティ"
+    }
+  },
+  "roles": {
+    "hq_admin": "本社管理者",
+    "area_admin": "エリア管理者",
+    "facility_manager": "施設長",
+    "staff": "スタッフ"
+  },
+  "errors": {
+    "INTERNAL": "サーバーでエラーが発生しました。しばらくしてから再度お試しください。",
+    "VALIDATION": "入力内容に誤りがあります。ご確認ください。",
+    "NOT_FOUND": "対象のデータが見つかりません。",
+    "UNAUTHORIZED": "ログインが必要です。再度ログインしてください。",
+    "FORBIDDEN": "この操作を行う権限がありません。",
+    "SERVICE_UNAVAILABLE": "現在サービスを利用できません。しばらくしてから再度お試しください。",
+    "network": "通信エラーが発生しました。ネットワーク接続をご確認ください。"
+  },
+  "health": {
+    "checking": "サーバーに接続中…",
+    "ok": "サーバーに接続しました",
+    "error": "サーバーに接続できません。しばらくしてから再度お試しください。"
+  },
+  "permissions": {
+    "title": "権限設定",
+    "description": "4つの役割ごとに、許可する操作を設定します。職員には1人につき1つの役割を割り当てます（職員の編集画面で変更）。",
+    "columnAction": "操作",
+    "actions": {
+      "chat_use": "チャット",
+      "group_create_facility": "施設内グループ作成",
+      "group_create_cross_facility": "施設横断グループ作成",
+      "board_post_own_facility": "自施設の掲示板投稿",
+      "board_post_wide": "全体・エリア掲示板投稿",
+      "account_manage": "アカウント追加・ロック",
+      "content_delete_others": "他人のグループ・投稿削除",
+      "system_manage": "CSV登録・保存/セキュリティ設定",
+      "audit_view": "ログ閲覧"
+    },
+    "scope": {
+      "all": "許可",
+      "region": "担当エリア内",
+      "facility": "自施設のみ",
+      "toggle": "設定により許可",
+      "none": "不可"
+    },
+    "legend": {
+      "allowed": "● 許可",
+      "toggle": "○ 設定による",
+      "none": "— 不可"
+    },
+    "staffCanCreateGroup": "スタッフのグループ作成を許可",
+    "saved": "権限設定を保存しました"
+  },
+  "auth": {
+    "login": {
+      "title": "ログイン",
+      "employeeCode": "職員番号",
+      "employeeCodePlaceholder": "例: aiai-01234",
+      "password": "パスワード",
+      "submit": "ログイン",
+      "forgotPassword": "パスワードをお忘れの方",
+      "notice": "私的な利用、および必要のない子どもの個人情報の送信は禁止されています",
+      "invalidCredentials": "職員番号またはパスワードが正しくありません。",
+      "locked": "ログインの失敗が続いたため、アカウントがロックされました。施設長にお問い合わせください。"
+    },
+    "twoFactor": {
+      "title": "二段階認証",
+      "heading": "確認コードを入力",
+      "sentCodeTo": "登録済みのメールアドレス（{email}）に6桁の確認コードを送信しました。",
+      "codeLabel": "確認コード",
+      "rememberDevice": "この端末を{days}日間記憶する",
+      "submit": "確認",
+      "resend": "コードを再送信",
+      "resent": "確認コードを再送信しました。",
+      "invalidCode": "確認コードが正しくないか、有効期限が切れています。"
+    },
+    "resetPassword": {
+      "title": "パスワード再設定",
+      "description": "職員番号を入力してください。登録済みのメールアドレスに再設定用のリンクをお送りします。",
+      "employeeCode": "職員番号",
+      "submit": "再設定メールを送信",
+      "noEmailHint": "メールアドレスを登録していない場合は、施設長に再設定を依頼してください。",
+      "backToLogin": "ログイン画面に戻る",
+      "sent": "再設定用のメールを送信しました。メールをご確認ください。"
+    },
+    "changePassword": {
+      "title": "パスワード変更",
+      "currentPassword": "現在のパスワード",
+      "newPassword": "新しいパスワード",
+      "confirmPassword": "新しいパスワード（確認）",
+      "submit": "変更する",
+      "mismatch": "新しいパスワードが一致しません。",
+      "success": "パスワードを変更しました。"
+    }
+  },
+  "chat": {
+    "list": {
+      "title": "トーク",
+      "search": "検索",
+      "new": "新規",
+      "tabs": {
+        "all": "すべて",
+        "unread": "未読",
+        "groups": "グループ"
+      },
+      "allStaffGroupName": "{facility} 全体",
+      "lastMessage": "{name}: {message}",
+      "photoSent": "写真を送信しました",
+      "fileSent": "ファイルを送信しました",
+      "empty": "トークはまだありません"
+    },
+    "room": {
+      "search": "検索",
+      "pinned": "ピン留め: {text}",
+      "read": "既読",
+      "readCount": "既読 {read}/{total}",
+      "replyTo": "返信: {text}",
+      "photo": "写真",
+      "photoCount": "写真（{count}枚）",
+      "edited": "編集済み",
+      "deleted": "このメッセージは削除されました",
+      "attach": "添付",
+      "inputPlaceholder": "メッセージを入力",
+      "send": "送信",
+      "empty": "まだメッセージはありません"
+    },
+    "messageMenu": {
+      "reply": "返信",
+      "pin": "ピン留め",
+      "unpin": "ピン留めを外す",
+      "copy": "コピー",
+      "edit": "編集",
+      "readers": "既読者を見る",
+      "delete": "削除",
+      "copied": "コピーしました",
+      "deleteConfirm": "このメッセージを削除しますか？"
+    },
+    "group": {
+      "memberCount": "{count}人",
+      "info": "情報"
+    },
+    "readers": {
+      "title": "既読 {read}/{total}",
+      "readSection": "既読（{count}人）",
+      "unreadSection": "未読（{count}人）",
+      "unread": "未読"
+    },
+    "groupInfo": {
+      "title": "グループ情報",
+      "edit": "編集",
+      "summary": "{facility}・メンバー{count}人",
+      "pinnedSection": "ピン留め {count}",
+      "updatedOn": "（{date}更新）",
+      "members": "メンバー",
+      "admin": "管理者",
+      "addMember": "メンバーを追加",
+      "settings": "設定",
+      "notifications": "通知",
+      "leave": "グループを退出",
+      "leaveConfirm": "このグループを退出しますか？"
+    },
+    "newChat": {
+      "title": "新しいトーク",
+      "close": "閉じる",
+      "searchPlaceholder": "名前・役職で検索",
+      "tabHqArea": "本社・エリア",
+      "createGroup": "グループを作成",
+      "facilityStaff": "施設の職員（{count}人）",
+      "empty": "該当する職員はいません"
+    },
+    "newGroup": {
+      "title": "グループ作成",
+      "back": "戻る",
+      "create": "作成",
+      "name": "グループ名",
+      "namePlaceholder": "グループ名を入力",
+      "permissionNote": "グループを作成できるのは、施設長と権限のある職員です",
+      "selectMembers": "メンバーを選択（{count}人選択中）",
+      "removeMember": "{name}さんを外す",
+      "nameRequired": "グループ名を入力してください",
+      "membersRequired": "メンバーを1人以上選択してください"
+    },
+    "attach": {
+      "photo": "写真",
+      "photoCaption": "写真・動画",
+      "camera": "撮影",
+      "cameraCaption": "カメラ",
+      "pdf": "PDF",
+      "pdfCaption": "ファイル",
+      "recent": "最近の写真",
+      "limits": "写真は{photo}MB、動画は{video}MB、PDFは{pdf}MBまで送信できます。送信した写真は端末のアルバムに保存されません。",
+      "sendCount": "{count}件を送信",
+      "tooLarge": "ファイルサイズが上限を超えています"
+    },
+    "preview": {
+      "position": "{current}/{total}",
+      "close": "閉じる",
+      "forward": "転送",
+      "showInChat": "トークで表示",
+      "delete": "削除",
+      "noSaveNote": "業務データの持ち出しを防ぐため、保存・共有はできません"
+    },
+    "search": {
+      "placeholder": "キーワードで検索",
+      "cancel": "キャンセル",
+      "tabs": {
+        "messages": "メッセージ",
+        "files": "写真・ファイル",
+        "board": "掲示板"
+      },
+      "resultCount": "{count}件",
+      "noResults": "該当する結果はありません"
+    }
+  },
+  "board": {
+    "list": {
+      "title": "掲示板",
+      "post": "投稿",
+      "tabs": {
+        "all": "すべて",
+        "fromHq": "本社から",
+        "facility": "施設",
+        "unread": "未読"
+      },
+      "badges": {
+        "important": "重要",
+        "hq": "本社",
+        "facility": "施設",
+        "unread": "未読"
+      },
+      "readCount": "既読 {read}/{total}",
+      "commentCount": "コメント{count}件",
+      "fileCount": "ファイル{count}件",
+      "empty": "投稿はまだありません"
+    },
+    "detail": {
+      "title": "投稿",
+      "readCount": "既読 {read}/{total}",
+      "comments": "コメント {count}",
+      "commentPlaceholder": "コメントを入力",
+      "send": "送信",
+      "commentsDisabled": "この投稿にはコメントできません"
+    },
+    "compose": {
+      "title": "新規投稿",
+      "close": "閉じる",
+      "submit": "投稿",
+      "to": "宛先",
+      "allStaffOf": "{target}の全職員（{count}人）",
+      "change": "変更",
+      "subject": "タイトル",
+      "subjectPlaceholder": "タイトルを入力",
+      "body": "本文",
+      "bodyPlaceholder": "本文を入力",
+      "photo": "写真",
+      "file": "ファイル",
+      "important": "重要として送信（通知を強調）",
+      "allowComments": "コメントを許可",
+      "scopeNote": "本社・エリア管理者は、複数の施設または全施設に送信できます",
+      "subjectRequired": "タイトルを入力してください"
+    }
+  },
+  "settings": {
+    "top": {
+      "title": "設定",
+      "profileSubtitle": "{facility}・{jobTitle}",
+      "editProfile": "編集",
+      "account": "アカウント",
+      "profile": "プロフィール（表示名・写真）",
+      "changePassword": "パスワード変更",
+      "twoFactor": "二段階認証",
+      "notifications": "通知",
+      "notificationSettings": "通知設定",
+      "other": "その他",
+      "termsHelp": "利用規約・ヘルプ",
+      "contact": "お問い合わせ（本社）",
+      "logout": "ログアウト",
+      "logoutConfirm": "ログアウトしますか？"
+    },
+    "notifications": {
+      "title": "通知設定",
+      "section": "通知",
+      "chat": "トークの通知",
+      "board": "掲示板の通知",
+      "badge": "アイコンに未読数を表示",
+      "offHoursSection": "勤務時間外の通知",
+      "muteOffHours": "勤務時間外は通知を停止",
+      "muteHours": "通知停止時間",
+      "muteRange": "{start}〜{end}",
+      "muteHolidays": "休日は通知を停止",
+      "importantAlways": "「重要」の掲示板は停止しない",
+      "importantNote": "本社からの緊急連絡は、勤務時間外でも通知されます"
+    }
+  },
+  "pc": {
+    "searchPlaceholder": "トーク・メッセージを検索",
+    "newChat": "新規作成",
+    "groupInfo": "グループ情報",
+    "attach": "添付",
+    "inputPlaceholder": "メッセージを入力（Shift+Enterで改行）",
+    "send": "送信",
+    "selectChat": "トークを選択してください"
+  },
+  "admin": {
+    "dashboard": {
+      "title": "ダッシュボード",
+      "signedInAs": "{role}: {name}（{department}）",
+      "activeAccounts": "有効なアカウント",
+      "activeUsers": "過去{days}日間に利用した職員",
+      "suspendedAccounts": "利用停止中",
+      "facilities": "施設",
+      "usageByFacility": "施設別の利用状況（直近{days}日間）",
+      "columns": {
+        "facility": "施設",
+        "area": "エリア",
+        "staff": "職員数",
+        "usageRate": "利用率",
+        "notLoggedIn": "未ログイン"
+      },
+      "todo": "対応が必要な項目",
+      "todoRetiring": "退職予定の{count}人の利用停止日が近づいています",
+      "todoTransfer": "異動した{count}人の所属先が未更新です",
+      "todoCsvErrors": "CSV取込で{count}件のエラーがあります",
+      "noTodo": "対応が必要な項目はありません"
+    },
+    "org": {
+      "title": "組織管理",
+      "exportCsv": "CSV出力",
+      "add": "追加",
+      "searchPlaceholder": "エリア・施設を検索",
+      "rootLabel": "{name}（本社）",
+      "areaName": "{name}エリア",
+      "facilityCount": "{count}施設",
+      "staffCount": "{count}人",
+      "fields": {
+        "facilityName": "施設名",
+        "facilityCode": "施設コード",
+        "area": "所属エリア",
+        "facilityType": "施設種別",
+        "manager": "施設長",
+        "status": "ステータス"
+      },
+      "status": {
+        "active": "運営中",
+        "closed": "閉鎖"
+      },
+      "summary": "職員{staff}人・グループ{groups}件・掲示板投稿{posts}件",
+      "closeNote": "施設を閉鎖する場合は、所属する職員を異動させる必要があります",
+      "cancel": "キャンセル",
+      "save": "保存",
+      "selectPrompt": "左の一覧から施設を選択してください"
+    },
+    "staffList": {
+      "title": "職員",
+      "csvImport": "CSV一括登録",
+      "register": "職員登録",
+      "searchPlaceholder": "氏名・職員番号で検索",
+      "filters": {
+        "area": "エリア",
+        "facility": "施設",
+        "role": "権限",
+        "status": "ステータス"
+      },
+      "countSummary": "{total}人中{shown}人を表示",
+      "selectedCount": "{count}人選択中",
+      "changeWorkplace": "所属変更",
+      "forceLogout": "強制ログアウト",
+      "suspend": "利用停止",
+      "columns": {
+        "name": "氏名",
+        "employeeCode": "職員番号",
+        "workplace": "所属",
+        "jobTitle": "役職",
+        "role": "権限",
+        "twoFactor": "二段階認証",
+        "lastLogin": "最終ログイン"
+      },
+      "twoFactorStatus": {
+        "set": "設定済み",
+        "notSet": "未設定"
+      },
+      "status": {
+        "active": "利用中",
+        "suspended": "利用停止中",
+        "retired": "退職済み"
+      },
+      "forceLogoutConfirm": "選択した{count}人を強制ログアウトしますか？",
+      "suspendConfirm": "選択した{count}人を利用停止にしますか？",
+      "empty": "該当する職員はいません"
+    },
+    "staffForm": {
+      "breadcrumbRoot": "職員",
+      "titleNew": "職員登録",
+      "titleEdit": "職員の編集: {name}",
+      "resetPassword": "パスワード再設定",
+      "forceLogout": "強制ログアウト",
+      "suspend": "利用停止",
+      "basicInfo": "基本情報",
+      "name": "氏名",
+      "employeeCode": "職員番号",
+      "employeeCodePlaceholder": "例: aiai-01234",
+      "email": "メールアドレス（任意）",
+      "employmentType": "雇用形態",
+      "employmentTypes": {
+        "fullTime": "常勤",
+        "partTime": "非常勤"
+      },
+      "facility": "所属施設",
+      "facilityWithArea": "{facility}（{area}エリア）",
+      "jobTitle": "役職",
+      "role": "権限",
+      "suspendDate": "利用停止日（退職日）",
+      "cancel": "キャンセル",
+      "save": "保存",
+      "transfer": {
+        "title": "異動",
+        "destination": "異動先",
+        "date": "異動日",
+        "note": "異動日に、旧施設のグループから外れ、新しい施設の全体グループに参加します",
+        "schedule": "異動を予約",
+        "scheduled": "異動を予約しました"
+      },
+      "usage": {
+        "title": "利用状況",
+        "twoFactor": "二段階認証: {status}",
+        "lastLogin": "最終ログイン: {datetime}（{device}）",
+        "groupCount": "参加グループ: {count}"
+      },
+      "resetPasswordConfirm": "この職員のパスワードを再設定しますか？",
+      "saved": "保存しました"
+    },
+    "csv": {
+      "title": "CSV一括登録",
+      "downloadTemplate": "テンプレートをダウンロード",
+      "steps": {
+        "select": "ファイル選択",
+        "check": "内容確認",
+        "register": "登録"
+      },
+      "selectFile": "CSVファイルを選択してください",
+      "fileSummary": "{file}（{rows}行）",
+      "countNew": "新規 {count}",
+      "countUpdate": "更新・異動 {count}",
+      "countError": "エラー {count}",
+      "reselect": "ファイルを選び直す",
+      "filterErrors": "エラーのみ {count}",
+      "filterAll": "すべて {count}",
+      "columns": {
+        "row": "行",
+        "type": "種別",
+        "name": "氏名",
+        "employeeCode": "職員番号",
+        "facilityCode": "施設コード",
+        "role": "権限",
+        "message": "内容"
+      },
+      "rowTypes": {
+        "new": "新規",
+        "update": "更新",
+        "transfer": "異動"
+      },
+      "rowErrors": {
+        "facilityCodeNotFound": "施設コードが存在しません",
+        "duplicateEmployeeCode": "職員番号が既存の職員と重複しています",
+        "invalidRole": "権限の値が正しくありません",
+        "nameEmpty": "氏名が空欄です"
+      },
+      "emptyCell": "（空欄）",
+      "footerNote": "エラーの行を除く{count}行を登録します。登録された職員には、初回ログインの案内が送信されます。",
+      "submit": "{count}行を登録",
+      "done": "{count}行を登録しました"
+    },
+    "groups": {
+      "title": "グループ・掲示板",
+      "tabs": {
+        "groups": "グループ {count}",
+        "posts": "掲示板投稿 {count}"
+      },
+      "searchPlaceholder": "グループ名で検索",
+      "filters": {
+        "facility": "施設",
+        "type": "種別",
+        "status": "ステータス"
+      },
+      "columns": {
+        "name": "グループ名",
+        "type": "種別",
+        "facility": "施設",
+        "members": "メンバー",
+        "lastPost": "最終投稿",
+        "creator": "作成者"
+      },
+      "postColumns": {
+        "title": "タイトル",
+        "author": "投稿者",
+        "target": "宛先",
+        "postedAt": "投稿日時"
+      },
+      "types": {
+        "auto": "施設（自動）",
+        "custom": "任意作成",
+        "crossFacility": "施設横断"
+      },
+      "status": {
+        "active": "利用中",
+        "dormant": "休眠",
+        "archived": "アーカイブ済み"
+      },
+      "facilityCount": "{count}施設",
+      "edit": "編集",
+      "dormantNote": "{days}日間投稿のないグループは「休眠」と表示されます",
+      "archiveSelected": "選択した項目をアーカイブ",
+      "delete": "削除",
+      "archiveConfirm": "選択した{count}件をアーカイブしますか？",
+      "deleteConfirm": "選択した{count}件を削除しますか？",
+      "empty": "該当するグループはありません"
+    },
+    "audit": {
+      "title": "監査ログ",
+      "exportCsv": "CSV出力",
+      "filters": {
+        "period": "期間",
+        "actor": "操作者",
+        "action": "操作",
+        "facility": "施設"
+      },
+      "columns": {
+        "datetime": "日時",
+        "actor": "操作者",
+        "action": "操作",
+        "target": "対象",
+        "deviceIp": "端末・IP"
+      },
+      "unknownActor": "（不明）",
+      "actions": {
+        "accountSuspend": "職員アカウントの利用停止",
+        "boardPostWide": "掲示板投稿（エリア全体に送信）",
+        "csvImport": "CSV一括登録",
+        "postDelete": "投稿の削除",
+        "loginFailed": "ログイン失敗（{count}回）",
+        "roleChange": "権限の変更",
+        "retentionChange": "保存期間の変更"
+      },
+      "targets": {
+        "csvRecords": "{count}件（新規{created}、更新{updated}）",
+        "postsIn": "{group}の投稿{count}件",
+        "change": "{from} → {to}"
+      },
+      "retentionNote": "ログは変更できない形式で{years}年間保存されます。メッセージの内容は表示されません。",
+      "empty": "該当するログはありません"
+    },
+    "security": {
+      "title": "保存・セキュリティ",
+      "saveChanges": "変更を保存",
+      "retention": {
+        "title": "保存期間",
+        "messages": "メッセージ",
+        "files": "写真・ファイル",
+        "retiredAccounts": "退職者のアカウント",
+        "years": "{count}年",
+        "deleteAfterDays": "退職から{days}日後に削除",
+        "note": "保存期間を過ぎたデータは自動的に削除されます。"
+      },
+      "login": {
+        "title": "ログイン",
+        "require2faAdmins": "管理者は二段階認証を必須にする",
+        "require2faStaff": "全職員に二段階認証を必須にする",
+        "pcAutoLogout": "PCの自動ログアウト",
+        "minutes": "{count}分",
+        "lockAfterFailures": "ログイン失敗でロック",
+        "attempts": "{count}回"
+      },
+      "device": {
+        "title": "端末・データ持ち出し",
+        "blockSavePhotos": "写真を端末に保存させない",
+        "blockScreenshots": "スクリーンショットを禁止（Android）",
+        "hideNotificationContent": "通知に内容を表示しない"
+      },
+      "offHours": {
+        "title": "勤務時間外の通知（初期設定）",
+        "muteHours": "通知停止時間",
+        "muteRangeNextDay": "{start}〜翌朝{end}",
+        "weekendHolidays": "土日・祝日",
+        "mute": "停止",
+        "notify": "通知する",
+        "note": "職員は各自の設定で変更できます。「重要」の掲示板投稿は時間外でも送信されます。"
+      },
+      "saved": "設定を保存しました"
+    }
+  }
+}

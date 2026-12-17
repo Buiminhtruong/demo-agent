@@ -1,0 +1,554 @@
+===== PAGE 1 =====
+S0103 Xác thực
+S01 Đăng nhập
+Shisetsu Talk (tên tạm)
+Ứng dụng liên lạc công việc dành riêng cho nhân
+viên AIAI Group
+Mã nhân viên
+aiai-01234
+Mật khẩu
+••••••••
+Đăng nhập
+Quên mật khẩu
+Cấm dùng cho việc riêng và gửi thông tin cá nhân của trẻ
+khi không cần thiết
+S02 Xác thực 2 bước
+Nhập mã xác nhận
+Đã gửi mã 6 số đến email đã đăng ký
+(k***@aiai-cc.co.jp).
+4 8 2
+Ghi nhớ thiết bị này 30 ngày
+Xác nhận
+Gửi lại mã
+S03 Đặt lại mật khẩu
+Đặt lại mật khẩu
+Nhập mã nhân viên. Chúng tôi sẽ gửi link đặt
+lại đến email đã đăng ký.
+Mã nhân viên
+aiai-01234
+Gửi email đặt lại
+Nếu chưa đăng ký email, hãy nhờ trưởng cơ
+sở đặt lại.
+Về màn hình đăng nhập
+===== PAGE 2 =====
+S0406 Trò chuyện
+S04 Danh sách trò chuyện S05 Chat 11 S06 Menu thao tác tin nhắn (nhấn giữ)
+Trò chuyện Tìm kiếm Mới
+Tất cả Chưa đọc Nhóm
+TC
+Nhà trẻ ○○  Toàn thể 912
+Hiệu trưởng: Buổi tập sơ tán hôm nay bắt đầu
+lúc 10 giờ
+3
+H
+Lớp Hiyoko 0 tuổi) 847
+Sato: Mình đã kiểm tra sữa trong kho 1
+Y
+Yamada Hanako Hôm qua
+Vụ đổi ca, mình đã rõ
+B
+Phụ trách bữa ăn · dị ứng Hôm qua
+Đã gửi ảnh
+S
+Suzuki Ichiro (trưởng cơ sở) 8/12
+Về lịch gặp phụ huynh tuần sau
+N
+Nhóm chuẩn bị sự kiện 7/12
+Đây là bảng phân công tiệc Giáng sinh
+Trò chuyện Bảng tin Cài đặt
+‹ Yamada Hanako Tìm kiếm
+Đã ghim: Ca ngày mai đổi thành 7001600
+9/12 Thứ 3
+Ngày mai bạn đổi sang ca sớm
+giúp mình được không?
+Được, mình vào lúc 7 giờ
+Đã đọc 1802
+Trả lời: mình vào lúc 7 giờ
+Cảm ơn bạn! Giúp mình nhiều lắm
+👍  1
+Ảnh
+PDF Lich_ca_thang12.pdf
++ Nhập tin nhắn Gửi
+‹ Yamada Hanako
+Được, mình vào lúc 7 giờ
+👍❤😊🙏😮
+Trả lời
+Ghim
+Sao chép
+Sửa
+Xem người đã đọc
+Xóa
+===== PAGE 3 =====
+S0709 Chat nhóm
+S07 Chat nhóm
+‹ Lớp Hiyoko 0 tuổi) 6 người Thông tin
+10/12 Thứ 4
+S
+Sato Misaki
+Mình đã kiểm tra sữa trong kho.
+Còn 2 hộp
+T
+Takahashi Ken
+Mình sẽ đặt hàng.Sato Misaki
+Cảm ơn bạn
+Bảng kiểm tra giấc ngủ trưa đã
+chuyển sang ngăn thứ 2 của kệ
+Đã đọc 4/5
+T
+Tanaka Yuko
+Ảnh 2 tấm)
++ Nhập tin nhắn Gửi
+S08 Danh sách người đã đọc
+‹ Đã đọc 4/5
+Bảng kiểm tra giấc ngủ trưa đã chuyển sang ngăn
+thứ 2 của kệ
+Đã đọc 4 người)
+S Sato Misaki 920
+T Takahashi Ken 924
+T Tanaka Yuko 931
+I Ito Sakura (bán thời gian) 1002
+Chưa đọc 1 người)
+W Watanabe Ryo Chưa đọc
+S09 Thông tin nhóm
+‹ Thông tin nhóm Sửa
+H
+Lớp Hiyoko 0 tuổi)
+Nhà trẻ ○○ · 6 thành viên
+Đã ghim 2
+Quy tắc đặt sữa · tã
+Quy trình kiểm tra giấc ngủ trưa (cập nhật 1/12
+Thành viên
+T Takahashi Ken Quản trị viên
+S Sato Misaki
+ Thêm thành viên
+Cài đặt
+Thông báo Bật
+Rời nhóm
+===== PAGE 4 =====
+S1011 Tạo trò chuyện · nhóm
+S10 Trò chuyện mới (chọn người)
+Đóng Trò chuyện mới
+Tìm theo tên · chức danh
+Nhà trẻ ○○ Trụ sở · khu vực
+ Tạo nhóm
+Nhân viên cơ sở 18 người)
+S Suzuki IchiroTrưởng cơ sở
+T Takahashi KenGiáo viên · lớp Hiyoko
+S Sato MisakiGiáo viên · lớp Hiyoko
+T Tanaka YukoY tá
+N Nakamura YokoChuyên viên dinh dưỡng
+I Ito SakuraPhụ trợ giữ trẻ (bán thời gian)
+S11 Tạo nhóm
+Quay lại Tạo nhóm Tạo
+Tên nhóm
+Chuẩn bị tiệc Giáng sinh
+Người được tạo nhóm là trưởng cơ sở và nhân viên có quyền
+Takahashi Ken × Sato Misaki ×
+Nakamura Yoko ×
+Chọn thành viên (đang chọn 3 người)
+T Takahashi Ken
+S Sato Misaki
+T Tanaka Yuko
+N Nakamura Yoko
+I Ito Sakura
+W Watanabe Ryo
+===== PAGE 5 =====
+S1214 Đính kèm · Tìm kiếm
+S12 Chọn tệp đính kèm S13 Xem trước ảnh · tệp S14 Tìm kiếm tin nhắn
+‹ Yamada Hanako
+Ảnh
+Ảnh · video
+Chụp
+Camera
+PDF
+Tệp
+Ảnh gần đây
+Ảnh tối đa 10MB, video 100MB, PDF 20MB. Ảnh đã gửi không
+được lưu vào album của thiết bị.
+Gửi 1 mục
+1
+012
+× Tanaka Yuko12/10 931 1/2
+Ảnh
+Chuyển tiếp Xem trong trò chuyện Xóa
+Không có nút lưu · chia sẻ (chống mang dữ liệu công việc ra
+ngoài)
+lịch ca Hủy
+Tin nhắn Ảnh · tệp Bảng tin
+8 kết quả
+Yamada Hanako 9/12
+Ngày mai bạn đổi lịch ca sang ca sớm giúp mình
+được không?
+Nhà trẻ ○○  Toàn thể 5/12
+Nguyện vọng lịch ca tháng 1 xin nộp trước ngày 15
+Lớp Hiyoko 0 tuổi) 2/12
+Nhờ điều chỉnh lịch ca cuối năm
+Suzuki Ichiro (trưởng cơ sở) 28/11
+Bảng lịch ca tháng 12.pdf
+===== PAGE 6 =====
+S1517 Bảng tin
+S15 Danh sách bảng tin
+Bảng tin Đăng bài
+Tất cả Từ trụ sở Cơ sở Chưa đọc
+Quan trọng Trụ sở 10/12
+Ngày nghỉ dịp cuối năm và quy trình liên lạc
+khẩn cấp
+Trụ sở  Phòng quản lý vận hành · đã đọc 1.820/2.140 · 3
+bình luận
+Cơ sở 9/12
+Rút kinh nghiệm buổi tập sơ tán tháng 12
+Suzuki Ichiro · đã đọc 15/18 · 5 bình luận
+Trụ sở Chưa đọc 8/12
+Đã cập nhật sổ tay phòng chống dịch bệnh
+Trụ sở  Phòng hỗ trợ giữ trẻ · 1 tệp · đã đọc 1.402/2.140
+Cơ sở 5/12
+Nộp nguyện vọng lịch ca tháng 1 (hạn ngày
+15
+Suzuki Ichiro · đã đọc 18/18
+Trò chuyện Bảng tin Cài đặt
+S16 Chi tiết bài đăng
+‹ Bài đăng
+Cơ sở Suzuki Ichiro (trưởng cơ sở) · 9/12 1740
+Rút kinh nghiệm buổi tập sơ tán tháng 12
+Trong buổi tập hôm nay, việc sơ tán trẻ 0 tuổi mất
+hơn dự kiến 3 phút. Lần tới sẽ đặt xe sơ tán ở phía
+cửa ra vào. Các lớp vui lòng xem lại quy trình.
+PDF So_do_loi_thoat_ban_sua.pdf
+👍  9 🙏  4 Đã đọc 15/18 ›
+Bình luận 5
+Takahashi Ken
+Lớp Hiyoko sẽ tập với 2 xe sơ tán
+Tanaka Yuko
+Tủ sơ cứu cũng đã chuyển ra phía cửa
+Nhập bình luận Gửi
+S17 Bài đăng mới
+Đóng Bài đăng mới Bài đăng
+Gửi đến
+Toàn bộ nhân viên Nhà trẻ ○○ 18 người) Đổi
+Tiêu đề
+Lịch sự kiện tháng 1
+Nội dung
+Chia sẻ lịch sự kiện tháng 1. Người phụ trách 
+vui lòng chuẩn bị.
+Ảnh Tệp
+Gửi dưới dạng quan trọng (nhấn mạnh thông
+báo)
+Cho phép bình luận
+Quản trị trụ sở · khu vực có thể gửi đến nhiều cơ sở hoặc toàn
+bộ cơ sở
+===== PAGE 7 =====
+S1819 Cài đặt
+S18 Cài đặt
+Cài đặt
+T Takahashi KenNhà trẻ ○○ · Giáo viên mầm non Sửa
+Tài khoản
+Hồ sơ (tên hiển thị · ảnh) ›
+Đổi mật khẩu ›
+Xác thực 2 bước Bật ›
+Thông báo
+Cài đặt thông báo ›
+Khác
+Quy định sử dụng · trợ giúp ›
+Liên hệ (trụ sở) ›
+Đăng xuất
+Trò chuyện Bảng tin Cài đặt
+S19 Cài đặt thông báo
+‹ Cài đặt thông báo
+Thông báo
+Thông báo trò chuyện
+Thông báo bảng tin
+Hiển thị số chưa đọc trên biểu tượng
+Thông báo ngoài giờ làm
+Dừng thông báo ngoài giờ làm
+Giờ dừng thông báo 1900 〜 700
+Dừng thông báo ngày nghỉ
+Không dừng bảng tin "quan trọng"
+Liên lạc khẩn cấp từ trụ sở vẫn được thông báo ngoài giờ
+===== PAGE 8 =====
+S20 Bản PC cho nhân viên (trình duyệt)
+Shisetsu Talk
+Trò chuyện
+Bảng tin
+Cài đặt
+Tìm trò chuyện · tin nhắn +
+TC
+Nhà trẻ ○○  Toàn thể
+Hiệu trưởng: Buổi tập sơ tán hôm
+nay bắt đầu lúc 10 giờ
+3
+H Lớp Hiyoko 0 tuổi)Sato: Mình đã kiểm tra sữa trong kho
+Y Yamada HanakoVụ đổi ca, mình đã rõ
+B Phụ trách bữa ăn · dị ứngĐã gửi ảnh
+S Suzuki Ichiro (trưởng cơ sở)Về lịch gặp phụ huynh tuần sau
+Lớp Hiyoko 0 tuổi) 6 người Thông tin nhóm
+Đã ghim: Quy tắc đặt sữa · tã
+10/12 Thứ 4
+S
+Sato Misaki 918
+Mình đã kiểm tra sữa trong kho. Còn 2 hộp
+T
+Takahashi Ken 922
+Mình sẽ đặt hàng. Cảm ơn bạn
+Bảng kiểm tra giấc ngủ trưa đã chuyển sang ngăn thứ 2 của kệ
+Đã đọc 4/5
+Đính kèm Nhập tin nhắn Shift+Enter để xuống dòng) Gửi
+===== PAGE 9 =====
+A01 Dashboard
+Shisetsu Talk Quản trị
+Dashboard
+Quản lý tổ chức
+Nhân viên
+Đăng ký hàng loạt CSV
+Phân quyền
+Nhóm · Bảng tin
+Nhật ký kiểm toán
+Lưu trữ · Bảo mật
+Dashboard Quản trị trụ sở: Kobayashi Phòng quản lý vận hành)
+Tài khoản đang hoạt động
+3,980
+Nhân viên đã dùng trong 7 ngày
+qua
+3,412
+Đang bị khóa
+62
+Cơ sở
+230
+Tình hình sử dụng theo cơ sở 7 ngày gần nhất
+Cơ sở Khu vực Nhân viên Tỷ lệ sử dụng Chưa đăng nhập
+Nhà trẻ ○○ Chiba Bắc 18 94% 1
+Nhà trẻ △△ Chiba Bắc 22 81% 4
+Nhà trẻ □□ Tokyo Đông 16 63% 6
+AIAI PLUS ◇◇ Tokyo Đông 9 100% 0
+Việc cần xử lý
+Sắp đến ngày khóa tài khoản của 3 người sắp
+nghỉ việc
+Chưa cập nhật nơi công tác cho 2 người điều
+chuyển
+Nhập CSV có 4 lỗi
+Số trong [ ] là ví dụ hiển thị
+===== PAGE 10 =====
+A02 Quản lý tổ chức
+Shisetsu Talk Quản trị
+Dashboard
+Quản lý tổ chức
+Nhân viên
+Đăng ký hàng loạt CSV
+Phân quyền
+Nhóm · Bảng tin
+Nhật ký kiểm toán
+Lưu trữ · Bảo mật
+Quản lý tổ chức Xuất CSV  Thêm
+Tìm khu vực · cơ sở
+AIAI Group Trụ sở)
+▾  Khu vực Chiba Bắc 24 cơ sở
+Nhà trẻ ○○ 18 người
+Nhà trẻ △△ 22 người
+AIAI PLUS ◇◇ 9 người
+▸  Khu vực Chiba Nam 28 cơ sở
+▸  Khu vực Tokyo Đông 20 cơ sở
+▸  Khu vực Kanagawa …
+▸  Khu vực Osaka …
+Nhà trẻ ○○
+Tên cơ sở
+Nhà trẻ ○○
+Mã cơ sở
+CBN012
+Khu vực trực thuộc
+Khu vực Chiba Bắc
+Loại cơ sở
+Nhà trẻ AIAI NURSERY
+Trưởng cơ sở
+Suzuki Ichiro
+Trạng thái
+Đang hoạt động
+18 nhân viên · 9 nhóm · 46 bài bảng tin
+Khi đóng cơ sở, nhân viên trực thuộc cần được chuyển nơi công tác
+Hủy Lưu
+===== PAGE 11 =====
+A03 Danh sách nhân viên
+Shisetsu Talk Quản trị
+Dashboard
+Quản lý tổ chức
+Nhân viên
+Đăng ký hàng loạt CSV
+Phân quyền
+Nhóm · Bảng tin
+Nhật ký kiểm toán
+Lưu trữ · Bảo mật
+Nhân viên Đăng ký hàng loạt CSV  Đăng ký nhân viên
+Tìm theo họ tên · mã nhân viên Khu vực: tất cả Cơ sở: tất cả Quyền: tất cả Trạng thái: hoạt động
+150 trên 3.980 người · đang chọn 2 người Đổi nơi công tác Buộc đăng xuất Khóa sử dụng
+Họ tên Mã nhân viên Nơi công tác Chức danh Quyền Xác thực 2 bước Đăng 
+Takahashi Ken aiai-01234 Nhà trẻ ○○ Giáo viên mầm non Nhân viên Đã cài đặt 10/12 
+Sato Misaki aiai-01388 Nhà trẻ ○○ Giáo viên mầm non Nhân viên Chưa cài đặt 10/12 
+Suzuki Ichiro aiai-00412 Nhà trẻ ○○ Trưởng cơ sở Trưởng cơ sở Đã cài đặt 10/12 
+Ito Sakura aiai-02716 Nhà trẻ ○○ Phụ trợ giữ trẻ (bán thời gian) Nhân viên Đã cài đặt 9/12 1
+Watanabe Ryo aiai-02101 Nhà trẻ ○○ Giáo viên mầm non Nhân viên Đã cài đặt 30/11 
+Kobayashi Mari aiai-00051 Trụ sở  Phòng quản lý vận hành Nhân viên trụ sở Quản trị trụ sở Đã cài đặt 10/12 
+Kato Naoki aiai-00620 Khu vực Chiba Bắc Quản lý khu vực Quản trị khu vực Đã cài đặt 9/12 1
+Matsumoto Megumi aiai-01902 Nhà trẻ △△ Chuyên viên dinh dưỡng Nhân viên Chưa cài đặt —
+===== PAGE 12 =====
+A04 Đăng ký · sửa nhân viên
+Shisetsu Talk Quản trị
+Dashboard
+Quản lý tổ chức
+Nhân viên
+Đăng ký hàng loạt CSV
+Phân quyền
+Nhóm · Bảng tin
+Nhật ký kiểm toán
+Lưu trữ · Bảo mật
+Nhân viên / Takahashi Ken
+Sửa nhân viên: Takahashi Ken Đặt lại mật khẩu Buộc đăng xuất Khóa sử dụng
+Thông tin cơ bản
+Họ tên
+Takahashi Ken
+Mã nhân viên
+aiai-01234
+Email (không bắt buộc)
+takahashi@aiai-cc.co.jp
+Hình thức làm việc
+Toàn thời gian
+Cơ sở trực thuộc
+Nhà trẻ ○○ (khu vực Chiba Bắc)
+Chức danh
+Giáo viên mầm non
+Quyền
+Nhân viên
+Ngày khóa sử dụng (ngày nghỉ việc)
+Chưa cài đặt
+Hủy Lưu
+Điều chuyển
+Nơi điều chuyển đến
+Nhà trẻ △△
+Ngày điều chuyển
+2027/04/01
+Vào ngày điều chuyển, nhân viên rời các nhóm của
+cơ sở cũ và vào nhóm toàn thể của cơ sở mới
+Đặt lịch điều chuyển
+Tình hình sử dụng
+Xác thực 2 bước: đã cài đặt
+Đăng nhập cuối: 10/12 922 (iPhone)
+Nhóm tham gia: 5
+===== PAGE 13 =====
+A05 Đăng ký hàng loạt CSV
+Shisetsu Talk Quản trị
+Dashboard
+Quản lý tổ chức
+Nhân viên
+Đăng ký hàng loạt CSV
+Phân quyền
+Nhóm · Bảng tin
+Nhật ký kiểm toán
+Lưu trữ · Bảo mật
+Đăng ký hàng loạt CSV Tải mẫu
+1 Chọn tệp 2 Kiểm tra nội dung 3 Đăng ký
+staff_2027april.csv 412 dòng) Mới 380 Cập nhật · điều chuyển 28 Lỗi 4 Chọn lại tệp
+Chỉ lỗi 4 Tất cả 412
+Dòng Loại Họ tên Mã nhân viên Mã cơ sở Quyền Nội dung
+18 Mới Inoue Aya aiai-03120 CBN099 Nhân viên Mã cơ sở không tồn tại
+57 Mới Kimura Sho aiai-01234 TKE004 Nhân viên Mã nhân viên trùng với nhân viên đã có
+203 Điều chuyển Hayashi Nana aiai-00877 KN002 Phó trưởng cơ sở Giá trị quyền không hợp lệ
+388 Mới Trống) aiai-03341 OS005 Nhân viên Họ tên đang trống
+Đăng ký 408 dòng, bỏ qua các dòng lỗi. Nhân viên được đăng ký sẽ nhận hướng dẫn đăng nhập lần đầu Đăng ký 408 dòng
+===== PAGE 14 =====
+A06 Phân quyền
+Shisetsu Talk Quản trị
+Dashboard
+Quản lý tổ chức
+Nhân viên
+Đăng ký hàng loạt CSV
+Phân quyền
+Nhóm · Bảng tin
+Nhật ký kiểm toán
+Lưu trữ · Bảo mật
+Phân quyền Lưu thay đổi
+Quy định thao tác được phép cho từng vai trò trong 4 vai trò. Mỗi nhân viên được gán 1 vai trò (đổi ở màn hình sửa nhân viên).
+Thao tác Quản trị trụ sở Quản trị khu vực Trưởng cơ sở Nhân viên
+Dùng trò chuyện · chat nhóm ● ● ● ●
+Tạo nhóm trong cơ sở mình ● ● ● ○ Cho phép qua cài đặt
+Tạo nhóm liên cơ sở ● Trong khu vực phụ trách — —
+Đăng bảng tin (cơ sở mình) ● ● ● —
+Đăng bảng tin (toàn bộ cơ sở · cả khu vực) ● Trong khu vực phụ trách — —
+Thêm · khóa tài khoản nhân viên ● Trong khu vực phụ trách Chỉ cơ sở mình —
+Đăng ký hàng loạt CSV ● — — —
+Xóa nhóm · bài đăng (của người khác) ● Trong khu vực phụ trách Chỉ cơ sở mình —
+Xem nhật ký kiểm toán ● Trong khu vực phụ trách — —
+Cài đặt lưu trữ · bảo mật ● — — —
+Cho phép nhân viên tạo nhóm
+● Được phép   ○ Tùy cài đặt    Không được
+===== PAGE 15 =====
+A07 Quản lý nhóm · bảng tin
+Shisetsu Talk Quản trị
+Dashboard
+Quản lý tổ chức
+Nhân viên
+Đăng ký hàng loạt CSV
+Phân quyền
+Nhóm · Bảng tin
+Nhật ký kiểm toán
+Lưu trữ · Bảo mật
+Nhóm · Bảng tin
+Nhóm 1.284 Bài đăng bảng tin 3.906
+Tìm theo tên nhóm Cơ sở: tất cả ▾ Loại: tất cả ▾ Trạng thái: đang dùng ▾
+Tên nhóm Loại Cơ sở Thành viên Bài cuối Người tạo
+Nhà trẻ Himawari  Toàn thể Cơ sở (tự động) Nhà trẻ Himawari 24 Hôm nay 1042 Hệ thống —
+Lớp 01 tuổi Tự tạo Nhà trẻ Himawari 8 Hôm nay 0915 Sato Misaki Sửa
+Họp trưởng cơ sở khu Chiba Bắc Liên cơ sở 12 cơ sở 13 Hôm qua 1820 Takahashi Kenichi Sửa
+Chuẩn bị lễ hội mùa hè 2026 Tự tạo Nhà trẻ Sakura 11 2026/08/30 Yamamoto Yuko Sửa
+Liên lạc bữa ăn · dị ứng Liên cơ sở 230 cơ sở 246 Hôm nay 0803 Trụ sở  Ban dinh dưỡng Sửa
+Đào tạo nhân viên mới Xuân 2026 Liên cơ sở 41 cơ sở 58 2026/06/12 Trụ sở  Nhân sự Sửa
+Nhóm không có bài đăng trong 90 ngày được hiển thị là "ngủ" Lưu trữ mục đã chọn Xóa
+===== PAGE 16 =====
+A08 Nhật ký kiểm toán
+Shisetsu Talk Quản trị
+Dashboard
+Quản lý tổ chức
+Nhân viên
+Đăng ký hàng loạt CSV
+Phân quyền
+Nhóm · Bảng tin
+Nhật ký kiểm toán
+Lưu trữ · Bảo mật
+Nhật ký kiểm toán Xuất CSV
+Thời gian: 01/12/202610/12 ▾ Người thao tác: tất cả ▾ Thao tác: tất cả ▾ Cơ sở: tất cả ▾
+Ngày giờ Người thao tác Thao tác Đối tượng Thiết bị · IP
+10/12 1152 Quản trị trụ sở A Khóa tài khoản nhân viên Kimura Sho Nhà trẻ Sakura) PC / 203.0.113.24
+10/12 1140 Takahashi Kenichi Đăng bảng tin (gửi cả khu vực) Về lịch mở cửa dịp cuối năm iPhone / 198.51.100.7
+10/12 1018 Quản trị trụ sở A Đăng ký hàng loạt CSV 408 bản ghi (mới 380, cập nhật 28 PC / 203.0.113.24
+10/12 0903 Sato Misaki Xóa bài đăng 1 bài trong Lớp 01 tuổi Android / 192.0.2.51
+10/12 0847 Không rõ) Đăng nhập thất bại 5 lần aiai-00412 PC / 45.33.12.9
+09/12 1922 Quản trị trụ sở B Thay đổi quyền Yamamoto Yuko: nhân viên → trưởng cơ sở PC / 203.0.113.30
+09/12 1705 Quản trị trụ sở A Thay đổi thời hạn lưu trữ Tệp 1 năm  2 năm PC / 203.0.113.24
+Nhật ký được lưu 5 năm ở dạng không thể sửa. Không hiển thị nội dung tin nhắn.
+===== PAGE 17 =====
+A09 Cài đặt lưu trữ · bảo mật
+Shisetsu Talk Quản trị
+Dashboard
+Quản lý tổ chức
+Nhân viên
+Đăng ký hàng loạt CSV
+Phân quyền
+Nhóm · Bảng tin
+Nhật ký kiểm toán
+Lưu trữ · Bảo mật
+Lưu trữ · Bảo mật Lưu thay đổi
+Thời hạn lưu trữ
+Tin nhắn 3 năm ▾
+Ảnh · tệp 2 năm ▾
+Tài khoản người nghỉ việc Xóa sau 90 ngày nghỉ việc ▾
+Dữ liệu quá hạn sẽ tự động bị xóa.
+Đăng nhập
+Bắt buộc xác thực 2 bước cho quản trị viên
+Bắt buộc xác thực 2 bước cho cả nhân viên
+Tự đăng xuất PC 30 phút ▾
+Khóa khi đăng nhập sai 5 lần ▾
+Thiết bị · mang dữ liệu ra ngoài
+Không cho lưu ảnh vào thiết bị
+Chặn chụp màn hình Android)
+Không hiển thị nội dung trong thông báo
+Thông báo ngoài giờ làm (mặc định)
+Giờ dừng thông báo 1900700 sáng hôm sau ▾
+Thứ 7, CN · ngày lễ Dừng ▾
+Nhân viên có thể tự thay đổi trong cài đặt. Bài bảng tin "khẩn cấp" vẫn được
+gửi ngoài giờ.

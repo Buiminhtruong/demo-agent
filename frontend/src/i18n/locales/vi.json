@@ -1,0 +1,659 @@
+{
+  "app": {
+    "name": "Shisetsu Talk",
+    "tagline": "Ứng dụng liên lạc công việc dành riêng cho nhân viên AIAI Group",
+    "adminLabel": "Quản trị"
+  },
+  "common": {
+    "ok": "OK",
+    "cancel": "Hủy",
+    "save": "Lưu",
+    "saveChanges": "Lưu thay đổi",
+    "back": "Quay lại",
+    "close": "Đóng",
+    "edit": "Sửa",
+    "delete": "Xóa",
+    "search": "Tìm kiếm",
+    "send": "Gửi",
+    "retry": "Thử lại",
+    "confirm": "Xác nhận",
+    "create": "Tạo",
+    "add": "Thêm",
+    "change": "Đổi",
+    "exportCsv": "Xuất CSV",
+    "all": "Tất cả",
+    "on": "Bật",
+    "off": "Tắt",
+    "set": "Đã cài đặt",
+    "notSet": "Chưa cài đặt",
+    "optional": "(không bắt buộc)",
+    "required": "Vui lòng nhập {field}",
+    "loading": "Đang tải…",
+    "saving": "Đang lưu…",
+    "saved": "Đã lưu",
+    "empty": "Chưa có dữ liệu",
+    "noResults": "Không có kết quả",
+    "unknown": "Không rõ",
+    "system": "Hệ thống",
+    "today": "Hôm nay",
+    "yesterday": "Hôm qua",
+    "filterValue": "{label}: {value}",
+    "personCount": "{count} người",
+    "facilityCount": "{count} cơ sở",
+    "dateShort": "{day}/{month}",
+    "dateWithWeekday": "{day}/{month} {weekday}",
+    "dateRange": "{from}〜{to}",
+    "weekdays": {
+      "sun": "CN",
+      "mon": "Thứ 2",
+      "tue": "Thứ 3",
+      "wed": "Thứ 4",
+      "thu": "Thứ 5",
+      "fri": "Thứ 6",
+      "sat": "Thứ 7"
+    },
+    "deleteConfirm": "Bạn có chắc muốn xóa?"
+  },
+  "nav": {
+    "chat": "Trò chuyện",
+    "board": "Bảng tin",
+    "settings": "Cài đặt",
+    "admin": {
+      "dashboard": "Dashboard",
+      "org": "Quản lý tổ chức",
+      "staff": "Nhân viên",
+      "csv": "Đăng ký hàng loạt CSV",
+      "permissions": "Phân quyền",
+      "groups": "Nhóm · Bảng tin",
+      "audit": "Nhật ký kiểm toán",
+      "security": "Lưu trữ · Bảo mật"
+    }
+  },
+  "roles": {
+    "hq_admin": "Quản trị trụ sở",
+    "area_admin": "Quản trị khu vực",
+    "facility_manager": "Trưởng cơ sở",
+    "staff": "Nhân viên"
+  },
+  "errors": {
+    "INTERNAL": "Máy chủ gặp lỗi. Vui lòng thử lại sau.",
+    "VALIDATION": "Nội dung nhập chưa đúng. Vui lòng kiểm tra lại.",
+    "NOT_FOUND": "Không tìm thấy dữ liệu.",
+    "UNAUTHORIZED": "Cần đăng nhập. Vui lòng đăng nhập lại.",
+    "FORBIDDEN": "Bạn không có quyền thực hiện thao tác này.",
+    "SERVICE_UNAVAILABLE": "Dịch vụ tạm thời không dùng được. Vui lòng thử lại sau.",
+    "network": "Lỗi kết nối. Vui lòng kiểm tra mạng."
+  },
+  "health": {
+    "checking": "Đang kết nối máy chủ…",
+    "ok": "Đã kết nối máy chủ",
+    "error": "Không thể kết nối máy chủ. Vui lòng thử lại sau."
+  },
+  "permissions": {
+    "title": "Phân quyền",
+    "description": "Quy định thao tác được phép cho từng vai trò trong 4 vai trò. Mỗi nhân viên được gán 1 vai trò (đổi ở màn hình sửa nhân viên).",
+    "columnAction": "Thao tác",
+    "actions": {
+      "chat_use": "Chat",
+      "group_create_facility": "Tạo nhóm trong cơ sở",
+      "group_create_cross_facility": "Tạo nhóm liên cơ sở",
+      "board_post_own_facility": "Đăng bảng tin của cơ sở mình",
+      "board_post_wide": "Đăng bảng tin toàn công ty / khu vực",
+      "account_manage": "Thêm / khóa tài khoản",
+      "content_delete_others": "Xóa nhóm / bài đăng của người khác",
+      "system_manage": "Đăng ký CSV, cài đặt lưu trữ / bảo mật",
+      "audit_view": "Xem nhật ký"
+    },
+    "scope": {
+      "all": "Được phép",
+      "region": "Trong khu vực phụ trách",
+      "facility": "Chỉ cơ sở mình",
+      "toggle": "Cho phép qua cài đặt",
+      "none": "Không được"
+    },
+    "legend": {
+      "allowed": "● Được phép",
+      "toggle": "○ Tùy cài đặt",
+      "none": "— Không được"
+    },
+    "staffCanCreateGroup": "Cho phép nhân viên tạo nhóm",
+    "saved": "Đã lưu phân quyền"
+  },
+  "auth": {
+    "login": {
+      "title": "Đăng nhập",
+      "employeeCode": "Mã nhân viên",
+      "employeeCodePlaceholder": "VD: aiai-01234",
+      "password": "Mật khẩu",
+      "submit": "Đăng nhập",
+      "forgotPassword": "Quên mật khẩu",
+      "notice": "Cấm dùng cho việc riêng và gửi thông tin cá nhân của trẻ khi không cần thiết",
+      "invalidCredentials": "Mã nhân viên hoặc mật khẩu không đúng.",
+      "locked": "Tài khoản bị khóa do đăng nhập sai nhiều lần. Vui lòng liên hệ trưởng cơ sở."
+    },
+    "twoFactor": {
+      "title": "Xác thực 2 bước",
+      "heading": "Nhập mã xác nhận",
+      "sentCodeTo": "Đã gửi mã 6 số đến email đã đăng ký ({email}).",
+      "codeLabel": "Mã xác nhận",
+      "rememberDevice": "Ghi nhớ thiết bị này {days} ngày",
+      "submit": "Xác nhận",
+      "resend": "Gửi lại mã",
+      "resent": "Đã gửi lại mã xác nhận.",
+      "invalidCode": "Mã xác nhận không đúng hoặc đã hết hạn."
+    },
+    "resetPassword": {
+      "title": "Đặt lại mật khẩu",
+      "description": "Nhập mã nhân viên. Chúng tôi sẽ gửi link đặt lại đến email đã đăng ký.",
+      "employeeCode": "Mã nhân viên",
+      "submit": "Gửi email đặt lại",
+      "noEmailHint": "Nếu chưa đăng ký email, hãy nhờ trưởng cơ sở đặt lại.",
+      "backToLogin": "Về màn hình đăng nhập",
+      "sent": "Đã gửi email đặt lại. Vui lòng kiểm tra email."
+    },
+    "changePassword": {
+      "title": "Đổi mật khẩu",
+      "currentPassword": "Mật khẩu hiện tại",
+      "newPassword": "Mật khẩu mới",
+      "confirmPassword": "Nhập lại mật khẩu mới",
+      "submit": "Đổi mật khẩu",
+      "mismatch": "Mật khẩu mới không khớp.",
+      "success": "Đã đổi mật khẩu."
+    }
+  },
+  "chat": {
+    "list": {
+      "title": "Trò chuyện",
+      "search": "Tìm kiếm",
+      "new": "Mới",
+      "tabs": {
+        "all": "Tất cả",
+        "unread": "Chưa đọc",
+        "groups": "Nhóm"
+      },
+      "allStaffGroupName": "{facility} Toàn thể",
+      "lastMessage": "{name}: {message}",
+      "photoSent": "Đã gửi ảnh",
+      "fileSent": "Đã gửi tệp",
+      "empty": "Chưa có cuộc trò chuyện nào"
+    },
+    "room": {
+      "search": "Tìm kiếm",
+      "pinned": "Đã ghim: {text}",
+      "read": "Đã đọc",
+      "readCount": "Đã đọc {read}/{total}",
+      "replyTo": "Trả lời: {text}",
+      "photo": "Ảnh",
+      "photoCount": "Ảnh ({count} tấm)",
+      "edited": "Đã sửa",
+      "deleted": "Tin nhắn đã bị xóa",
+      "attach": "Đính kèm",
+      "inputPlaceholder": "Nhập tin nhắn",
+      "send": "Gửi",
+      "empty": "Chưa có tin nhắn"
+    },
+    "messageMenu": {
+      "reply": "Trả lời",
+      "pin": "Ghim",
+      "unpin": "Bỏ ghim",
+      "copy": "Sao chép",
+      "edit": "Sửa",
+      "readers": "Xem người đã đọc",
+      "delete": "Xóa",
+      "copied": "Đã sao chép",
+      "deleteConfirm": "Xóa tin nhắn này?"
+    },
+    "group": {
+      "memberCount": "{count} người",
+      "info": "Thông tin"
+    },
+    "readers": {
+      "title": "Đã đọc {read}/{total}",
+      "readSection": "Đã đọc ({count} người)",
+      "unreadSection": "Chưa đọc ({count} người)",
+      "unread": "Chưa đọc"
+    },
+    "groupInfo": {
+      "title": "Thông tin nhóm",
+      "edit": "Sửa",
+      "summary": "{facility} · {count} thành viên",
+      "pinnedSection": "Đã ghim {count}",
+      "updatedOn": "(cập nhật {date})",
+      "members": "Thành viên",
+      "admin": "Quản trị viên",
+      "addMember": "Thêm thành viên",
+      "settings": "Cài đặt",
+      "notifications": "Thông báo",
+      "leave": "Rời nhóm",
+      "leaveConfirm": "Bạn có chắc muốn rời nhóm này?"
+    },
+    "newChat": {
+      "title": "Trò chuyện mới",
+      "close": "Đóng",
+      "searchPlaceholder": "Tìm theo tên · chức danh",
+      "tabHqArea": "Trụ sở · khu vực",
+      "createGroup": "Tạo nhóm",
+      "facilityStaff": "Nhân viên cơ sở ({count} người)",
+      "empty": "Không có nhân viên phù hợp"
+    },
+    "newGroup": {
+      "title": "Tạo nhóm",
+      "back": "Quay lại",
+      "create": "Tạo",
+      "name": "Tên nhóm",
+      "namePlaceholder": "Nhập tên nhóm",
+      "permissionNote": "Người được tạo nhóm là trưởng cơ sở và nhân viên có quyền",
+      "selectMembers": "Chọn thành viên (đang chọn {count} người)",
+      "removeMember": "Bỏ {name}",
+      "nameRequired": "Vui lòng nhập tên nhóm",
+      "membersRequired": "Vui lòng chọn ít nhất 1 thành viên"
+    },
+    "attach": {
+      "photo": "Ảnh",
+      "photoCaption": "Ảnh · video",
+      "camera": "Chụp",
+      "cameraCaption": "Camera",
+      "pdf": "PDF",
+      "pdfCaption": "Tệp",
+      "recent": "Ảnh gần đây",
+      "limits": "Ảnh tối đa {photo}MB, video {video}MB, PDF {pdf}MB. Ảnh đã gửi không được lưu vào album của thiết bị.",
+      "sendCount": "Gửi {count} mục",
+      "tooLarge": "Tệp vượt quá dung lượng cho phép"
+    },
+    "preview": {
+      "position": "{current}/{total}",
+      "close": "Đóng",
+      "forward": "Chuyển tiếp",
+      "showInChat": "Xem trong trò chuyện",
+      "delete": "Xóa",
+      "noSaveNote": "Không có nút lưu · chia sẻ (chống mang dữ liệu công việc ra ngoài)"
+    },
+    "search": {
+      "placeholder": "Tìm kiếm",
+      "cancel": "Hủy",
+      "tabs": {
+        "messages": "Tin nhắn",
+        "files": "Ảnh · tệp",
+        "board": "Bảng tin"
+      },
+      "resultCount": "{count} kết quả",
+      "noResults": "Không có kết quả"
+    }
+  },
+  "board": {
+    "list": {
+      "title": "Bảng tin",
+      "post": "Đăng bài",
+      "tabs": {
+        "all": "Tất cả",
+        "fromHq": "Từ trụ sở",
+        "facility": "Cơ sở",
+        "unread": "Chưa đọc"
+      },
+      "badges": {
+        "important": "Quan trọng",
+        "hq": "Trụ sở",
+        "facility": "Cơ sở",
+        "unread": "Chưa đọc"
+      },
+      "readCount": "đã đọc {read}/{total}",
+      "commentCount": "{count} bình luận",
+      "fileCount": "{count} tệp",
+      "empty": "Chưa có bài đăng"
+    },
+    "detail": {
+      "title": "Bài đăng",
+      "readCount": "Đã đọc {read}/{total}",
+      "comments": "Bình luận {count}",
+      "commentPlaceholder": "Nhập bình luận",
+      "send": "Gửi",
+      "commentsDisabled": "Bài đăng này không cho phép bình luận"
+    },
+    "compose": {
+      "title": "Bài đăng mới",
+      "close": "Đóng",
+      "submit": "Đăng",
+      "to": "Gửi đến",
+      "allStaffOf": "Toàn bộ nhân viên {target} ({count} người)",
+      "change": "Đổi",
+      "subject": "Tiêu đề",
+      "subjectPlaceholder": "Nhập tiêu đề",
+      "body": "Nội dung",
+      "bodyPlaceholder": "Nhập nội dung",
+      "photo": "Ảnh",
+      "file": "Tệp",
+      "important": "Gửi dưới dạng quan trọng (nhấn mạnh thông báo)",
+      "allowComments": "Cho phép bình luận",
+      "scopeNote": "Quản trị trụ sở · khu vực có thể gửi đến nhiều cơ sở hoặc toàn bộ cơ sở",
+      "subjectRequired": "Vui lòng nhập tiêu đề"
+    }
+  },
+  "settings": {
+    "top": {
+      "title": "Cài đặt",
+      "profileSubtitle": "{facility} · {jobTitle}",
+      "editProfile": "Sửa",
+      "account": "Tài khoản",
+      "profile": "Hồ sơ (tên hiển thị · ảnh)",
+      "changePassword": "Đổi mật khẩu",
+      "twoFactor": "Xác thực 2 bước",
+      "notifications": "Thông báo",
+      "notificationSettings": "Cài đặt thông báo",
+      "other": "Khác",
+      "termsHelp": "Quy định sử dụng · trợ giúp",
+      "contact": "Liên hệ (trụ sở)",
+      "logout": "Đăng xuất",
+      "logoutConfirm": "Bạn có muốn đăng xuất?"
+    },
+    "notifications": {
+      "title": "Cài đặt thông báo",
+      "section": "Thông báo",
+      "chat": "Thông báo trò chuyện",
+      "board": "Thông báo bảng tin",
+      "badge": "Hiển thị số chưa đọc trên biểu tượng",
+      "offHoursSection": "Thông báo ngoài giờ làm",
+      "muteOffHours": "Dừng thông báo ngoài giờ làm",
+      "muteHours": "Giờ dừng thông báo",
+      "muteRange": "{start}〜{end}",
+      "muteHolidays": "Dừng thông báo ngày nghỉ",
+      "importantAlways": "Không dừng bảng tin \"quan trọng\"",
+      "importantNote": "Liên lạc khẩn cấp từ trụ sở vẫn được thông báo ngoài giờ"
+    }
+  },
+  "pc": {
+    "searchPlaceholder": "Tìm trò chuyện · tin nhắn",
+    "newChat": "Tạo mới",
+    "groupInfo": "Thông tin nhóm",
+    "attach": "Đính kèm",
+    "inputPlaceholder": "Nhập tin nhắn (Shift+Enter để xuống dòng)",
+    "send": "Gửi",
+    "selectChat": "Chọn một cuộc trò chuyện"
+  },
+  "admin": {
+    "dashboard": {
+      "title": "Dashboard",
+      "signedInAs": "{role}: {name} ({department})",
+      "activeAccounts": "Tài khoản đang hoạt động",
+      "activeUsers": "Nhân viên đã dùng trong {days} ngày qua",
+      "suspendedAccounts": "Đang bị khóa",
+      "facilities": "Cơ sở",
+      "usageByFacility": "Tình hình sử dụng theo cơ sở {days} ngày gần nhất",
+      "columns": {
+        "facility": "Cơ sở",
+        "area": "Khu vực",
+        "staff": "Nhân viên",
+        "usageRate": "Tỷ lệ sử dụng",
+        "notLoggedIn": "Chưa đăng nhập"
+      },
+      "todo": "Việc cần xử lý",
+      "todoRetiring": "Sắp đến ngày khóa tài khoản của {count} người sắp nghỉ việc",
+      "todoTransfer": "Chưa cập nhật nơi công tác cho {count} người điều chuyển",
+      "todoCsvErrors": "Nhập CSV có {count} lỗi",
+      "noTodo": "Không có việc cần xử lý"
+    },
+    "org": {
+      "title": "Quản lý tổ chức",
+      "exportCsv": "Xuất CSV",
+      "add": "Thêm",
+      "searchPlaceholder": "Tìm khu vực · cơ sở",
+      "rootLabel": "{name} (Trụ sở)",
+      "areaName": "Khu vực {name}",
+      "facilityCount": "{count} cơ sở",
+      "staffCount": "{count} người",
+      "fields": {
+        "facilityName": "Tên cơ sở",
+        "facilityCode": "Mã cơ sở",
+        "area": "Khu vực trực thuộc",
+        "facilityType": "Loại cơ sở",
+        "manager": "Trưởng cơ sở",
+        "status": "Trạng thái"
+      },
+      "status": {
+        "active": "Đang hoạt động",
+        "closed": "Đã đóng cửa"
+      },
+      "summary": "{staff} nhân viên · {groups} nhóm · {posts} bài bảng tin",
+      "closeNote": "Khi đóng cơ sở, nhân viên trực thuộc cần được chuyển nơi công tác",
+      "cancel": "Hủy",
+      "save": "Lưu",
+      "selectPrompt": "Chọn một cơ sở ở danh sách bên trái"
+    },
+    "staffList": {
+      "title": "Nhân viên",
+      "csvImport": "Đăng ký hàng loạt CSV",
+      "register": "Đăng ký nhân viên",
+      "searchPlaceholder": "Tìm theo họ tên · mã nhân viên",
+      "filters": {
+        "area": "Khu vực",
+        "facility": "Cơ sở",
+        "role": "Quyền",
+        "status": "Trạng thái"
+      },
+      "countSummary": "{shown} trên {total} người",
+      "selectedCount": "đang chọn {count} người",
+      "changeWorkplace": "Đổi nơi công tác",
+      "forceLogout": "Buộc đăng xuất",
+      "suspend": "Khóa sử dụng",
+      "columns": {
+        "name": "Họ tên",
+        "employeeCode": "Mã nhân viên",
+        "workplace": "Nơi công tác",
+        "jobTitle": "Chức danh",
+        "role": "Quyền",
+        "twoFactor": "Xác thực 2 bước",
+        "lastLogin": "Đăng nhập cuối"
+      },
+      "twoFactorStatus": {
+        "set": "Đã cài đặt",
+        "notSet": "Chưa cài đặt"
+      },
+      "status": {
+        "active": "Đang hoạt động",
+        "suspended": "Đang bị khóa",
+        "retired": "Đã nghỉ việc"
+      },
+      "forceLogoutConfirm": "Buộc đăng xuất {count} người đã chọn?",
+      "suspendConfirm": "Khóa sử dụng {count} người đã chọn?",
+      "empty": "Không có nhân viên phù hợp"
+    },
+    "staffForm": {
+      "breadcrumbRoot": "Nhân viên",
+      "titleNew": "Đăng ký nhân viên",
+      "titleEdit": "Sửa nhân viên: {name}",
+      "resetPassword": "Đặt lại mật khẩu",
+      "forceLogout": "Buộc đăng xuất",
+      "suspend": "Khóa sử dụng",
+      "basicInfo": "Thông tin cơ bản",
+      "name": "Họ tên",
+      "employeeCode": "Mã nhân viên",
+      "employeeCodePlaceholder": "VD: aiai-01234",
+      "email": "Email (không bắt buộc)",
+      "employmentType": "Hình thức làm việc",
+      "employmentTypes": {
+        "fullTime": "Toàn thời gian",
+        "partTime": "Bán thời gian"
+      },
+      "facility": "Cơ sở trực thuộc",
+      "facilityWithArea": "{facility} (khu vực {area})",
+      "jobTitle": "Chức danh",
+      "role": "Quyền",
+      "suspendDate": "Ngày khóa sử dụng (ngày nghỉ việc)",
+      "cancel": "Hủy",
+      "save": "Lưu",
+      "transfer": {
+        "title": "Điều chuyển",
+        "destination": "Nơi điều chuyển đến",
+        "date": "Ngày điều chuyển",
+        "note": "Vào ngày điều chuyển, nhân viên rời các nhóm của cơ sở cũ và vào nhóm toàn thể của cơ sở mới",
+        "schedule": "Đặt lịch điều chuyển",
+        "scheduled": "Đã đặt lịch điều chuyển"
+      },
+      "usage": {
+        "title": "Tình hình sử dụng",
+        "twoFactor": "Xác thực 2 bước: {status}",
+        "lastLogin": "Đăng nhập cuối: {datetime} ({device})",
+        "groupCount": "Nhóm tham gia: {count}"
+      },
+      "resetPasswordConfirm": "Đặt lại mật khẩu cho nhân viên này?",
+      "saved": "Đã lưu"
+    },
+    "csv": {
+      "title": "Đăng ký hàng loạt CSV",
+      "downloadTemplate": "Tải mẫu",
+      "steps": {
+        "select": "Chọn tệp",
+        "check": "Kiểm tra nội dung",
+        "register": "Đăng ký"
+      },
+      "selectFile": "Chọn tệp CSV",
+      "fileSummary": "{file} ({rows} dòng)",
+      "countNew": "Mới {count}",
+      "countUpdate": "Cập nhật · điều chuyển {count}",
+      "countError": "Lỗi {count}",
+      "reselect": "Chọn lại tệp",
+      "filterErrors": "Chỉ lỗi {count}",
+      "filterAll": "Tất cả {count}",
+      "columns": {
+        "row": "Dòng",
+        "type": "Loại",
+        "name": "Họ tên",
+        "employeeCode": "Mã nhân viên",
+        "facilityCode": "Mã cơ sở",
+        "role": "Quyền",
+        "message": "Nội dung"
+      },
+      "rowTypes": {
+        "new": "Mới",
+        "update": "Cập nhật",
+        "transfer": "Điều chuyển"
+      },
+      "rowErrors": {
+        "facilityCodeNotFound": "Mã cơ sở không tồn tại",
+        "duplicateEmployeeCode": "Mã nhân viên trùng với nhân viên đã có",
+        "invalidRole": "Giá trị quyền không hợp lệ",
+        "nameEmpty": "Họ tên đang trống"
+      },
+      "emptyCell": "(Trống)",
+      "footerNote": "Đăng ký {count} dòng, bỏ qua các dòng lỗi. Nhân viên được đăng ký sẽ nhận hướng dẫn đăng nhập lần đầu.",
+      "submit": "Đăng ký {count} dòng",
+      "done": "Đã đăng ký {count} dòng"
+    },
+    "groups": {
+      "title": "Nhóm · Bảng tin",
+      "tabs": {
+        "groups": "Nhóm {count}",
+        "posts": "Bài đăng bảng tin {count}"
+      },
+      "searchPlaceholder": "Tìm theo tên nhóm",
+      "filters": {
+        "facility": "Cơ sở",
+        "type": "Loại",
+        "status": "Trạng thái"
+      },
+      "columns": {
+        "name": "Tên nhóm",
+        "type": "Loại",
+        "facility": "Cơ sở",
+        "members": "Thành viên",
+        "lastPost": "Bài cuối",
+        "creator": "Người tạo"
+      },
+      "postColumns": {
+        "title": "Tiêu đề",
+        "author": "Người đăng",
+        "target": "Gửi đến",
+        "postedAt": "Ngày đăng"
+      },
+      "types": {
+        "auto": "Cơ sở (tự động)",
+        "custom": "Tự tạo",
+        "crossFacility": "Liên cơ sở"
+      },
+      "status": {
+        "active": "Đang dùng",
+        "dormant": "Ngủ",
+        "archived": "Đã lưu trữ"
+      },
+      "facilityCount": "{count} cơ sở",
+      "edit": "Sửa",
+      "dormantNote": "Nhóm không có bài đăng trong {days} ngày được hiển thị là \"ngủ\"",
+      "archiveSelected": "Lưu trữ mục đã chọn",
+      "delete": "Xóa",
+      "archiveConfirm": "Lưu trữ {count} mục đã chọn?",
+      "deleteConfirm": "Xóa {count} mục đã chọn?",
+      "empty": "Không có nhóm phù hợp"
+    },
+    "audit": {
+      "title": "Nhật ký kiểm toán",
+      "exportCsv": "Xuất CSV",
+      "filters": {
+        "period": "Thời gian",
+        "actor": "Người thao tác",
+        "action": "Thao tác",
+        "facility": "Cơ sở"
+      },
+      "columns": {
+        "datetime": "Ngày giờ",
+        "actor": "Người thao tác",
+        "action": "Thao tác",
+        "target": "Đối tượng",
+        "deviceIp": "Thiết bị · IP"
+      },
+      "unknownActor": "(Không rõ)",
+      "actions": {
+        "accountSuspend": "Khóa tài khoản nhân viên",
+        "boardPostWide": "Đăng bảng tin (gửi cả khu vực)",
+        "csvImport": "Đăng ký hàng loạt CSV",
+        "postDelete": "Xóa bài đăng",
+        "loginFailed": "Đăng nhập thất bại {count} lần",
+        "roleChange": "Thay đổi quyền",
+        "retentionChange": "Thay đổi thời hạn lưu trữ"
+      },
+      "targets": {
+        "csvRecords": "{count} bản ghi (mới {created}, cập nhật {updated})",
+        "postsIn": "{count} bài trong {group}",
+        "change": "{from} → {to}"
+      },
+      "retentionNote": "Nhật ký được lưu {years} năm ở dạng không thể sửa. Không hiển thị nội dung tin nhắn.",
+      "empty": "Không có nhật ký phù hợp"
+    },
+    "security": {
+      "title": "Lưu trữ · Bảo mật",
+      "saveChanges": "Lưu thay đổi",
+      "retention": {
+        "title": "Thời hạn lưu trữ",
+        "messages": "Tin nhắn",
+        "files": "Ảnh · tệp",
+        "retiredAccounts": "Tài khoản người nghỉ việc",
+        "years": "{count} năm",
+        "deleteAfterDays": "Xóa sau {days} ngày nghỉ việc",
+        "note": "Dữ liệu quá hạn sẽ tự động bị xóa."
+      },
+      "login": {
+        "title": "Đăng nhập",
+        "require2faAdmins": "Bắt buộc xác thực 2 bước cho quản trị viên",
+        "require2faStaff": "Bắt buộc xác thực 2 bước cho cả nhân viên",
+        "pcAutoLogout": "Tự đăng xuất PC",
+        "minutes": "{count} phút",
+        "lockAfterFailures": "Khóa khi đăng nhập sai",
+        "attempts": "{count} lần"
+      },
+      "device": {
+        "title": "Thiết bị · mang dữ liệu ra ngoài",
+        "blockSavePhotos": "Không cho lưu ảnh vào thiết bị",
+        "blockScreenshots": "Chặn chụp màn hình (Android)",
+        "hideNotificationContent": "Không hiển thị nội dung trong thông báo"
+      },
+      "offHours": {
+        "title": "Thông báo ngoài giờ làm (mặc định)",
+        "muteHours": "Giờ dừng thông báo",
+        "muteRangeNextDay": "{start}〜{end} sáng hôm sau",
+        "weekendHolidays": "Thứ 7, CN · ngày lễ",
+        "mute": "Dừng",
+        "notify": "Thông báo",
+        "note": "Nhân viên có thể tự thay đổi trong cài đặt. Bài bảng tin \"quan trọng\" vẫn được gửi ngoài giờ."
+      },
+      "saved": "Đã lưu cài đặt"
+    }
+  }
+}

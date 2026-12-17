@@ -1,0 +1,2 @@
+# Customer review list: keep CRLF + BOM byte-for-byte (Excel-ready); a test compares it exactly.
+docs/i18n/text-review-list.csv -text
