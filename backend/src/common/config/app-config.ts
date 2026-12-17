@@ -2,11 +2,20 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 
-/** Token DI để lấy cấu hình đã kiểm. */
+/** DI token for the validated configuration. */
 export const APP_CONFIG = Symbol('APP_CONFIG');
 
-/** Giá trị mặc định cho máy dev (khớp docker-compose.yml). */
+/** Default for dev machines (matches docker-compose.yml). */
 export const DEFAULT_DATABASE_URL = 'postgresql://shisetsu:shisetsu@localhost:5433/shisetsu';
+
+export const DEFAULT_AUTH0_CONNECTION = 'shisetsu-users';
+export const DEFAULT_SESSION_TTL_DAYS = 30;
+
+/** Empty string → undefined, so `AUTH0_DOMAIN=` in .env counts as "not set". */
+const optionalText = z.preprocess(
+  (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+  z.string().trim().optional(),
+);
 
 const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
@@ -15,31 +24,66 @@ const envSchema = z.object({
     .regex(/^postgres(ql)?:\/\//, 'must start with postgresql://')
     .default(DEFAULT_DATABASE_URL),
   CORS_ORIGINS: z.string().default('http://localhost:8081'),
+  // Accepts `tenant.jp.auth0.com` as well as `https://tenant.jp.auth0.com/` (as copied from the
+  // dashboard); the scheme and trailing slash are dropped and the call always uses https.
+  AUTH0_DOMAIN: optionalText.pipe(
+    z
+      .string()
+      .transform((v) => v.replace(/^https?:\/\//i, '').replace(/\/+$/, ''))
+      .pipe(z.string().regex(/^[a-z0-9.-]+$/i, 'must be a host name without path'))
+      .optional(),
+  ),
+  AUTH0_CLIENT_ID: optionalText,
+  AUTH0_CLIENT_SECRET: optionalText,
+  AUTH0_CONNECTION: optionalText,
+  SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(DEFAULT_SESSION_TTL_DAYS),
 });
+
+export interface Auth0Config {
+  domain: string;
+  clientId: string;
+  clientSecret: string;
+  connection: string;
+}
 
 export interface AppConfig {
   port: number;
   databaseUrl: string;
   corsOrigins: string[];
+  /** null when AUTH0_DOMAIN, AUTH0_CLIENT_ID or AUTH0_CLIENT_SECRET is missing (login → 503). */
+  auth0: Auth0Config | null;
+  sessionTtlDays: number;
 }
 
 export function loadConfig(env: Record<string, string | undefined> = process.env): AppConfig {
   const parsed = envSchema.safeParse(env);
   if (!parsed.success) {
+    // Only variable names and rule messages; never the values (they may be secrets).
     const issues = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
     throw new Error(`Invalid environment variables — ${issues}`);
   }
-  const { PORT, DATABASE_URL, CORS_ORIGINS } = parsed.data;
+  const d = parsed.data;
+  const auth0 =
+    d.AUTH0_DOMAIN && d.AUTH0_CLIENT_ID && d.AUTH0_CLIENT_SECRET
+      ? {
+          domain: d.AUTH0_DOMAIN,
+          clientId: d.AUTH0_CLIENT_ID,
+          clientSecret: d.AUTH0_CLIENT_SECRET,
+          connection: d.AUTH0_CONNECTION ?? DEFAULT_AUTH0_CONNECTION,
+        }
+      : null;
   return {
-    port: PORT,
-    databaseUrl: DATABASE_URL,
-    corsOrigins: CORS_ORIGINS.split(',')
+    port: d.PORT,
+    databaseUrl: d.DATABASE_URL,
+    corsOrigins: d.CORS_ORIGINS.split(',')
       .map((o) => o.trim())
       .filter(Boolean),
+    auth0,
+    sessionTtlDays: d.SESSION_TTL_DAYS,
   };
 }
 
-/** Nạp backend/.env nếu có (không bắt buộc). Biến đã có trong môi trường được giữ nguyên. */
+/** Loads backend/.env when present (optional). Variables already in the environment are kept. */
 export function loadEnvFileIfPresent(dir: string = process.cwd()): void {
   const file = join(dir, '.env');
   if (existsSync(file)) process.loadEnvFile(file);

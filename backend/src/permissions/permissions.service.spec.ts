@@ -97,6 +97,14 @@ describe('PermissionsService.can — area_admin (region)', () => {
     expect(await service.can(area, 'account.manage', {})).toBe(false);
   });
 
+  it('real can(): target without facilityId and regionId is denied for scoped roles', async () => {
+    const { service } = setup([true]);
+    expect(await service.can(area, 'account.manage', {})).toBe(false);
+    expect(await service.can(area, 'account.manage', { facilityId: undefined })).toBe(false);
+    expect(await service.can(manager, 'account.manage', {})).toBe(false);
+    expect(await service.can(staff, 'group.create_facility', {})).toBe(false);
+  });
+
   it('target là tham số bắt buộc (kiểm "có ở đâu đó" thì dùng hasAction)', async () => {
     const { service } = setup([true]);
     // @ts-expect-error — gọi can() không có target phải lỗi kiểu

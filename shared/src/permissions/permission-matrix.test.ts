@@ -1,5 +1,7 @@
 import { ROLES } from '../constants/roles';
 import {
+  DEFAULT_LOGIN_MAX_ATTEMPTS,
+  loginMaxAttemptsSettingSchema,
   PERMISSION_ACTIONS,
   PERMISSION_MATRIX,
   PERMISSION_SCOPES,
@@ -77,6 +79,30 @@ describe('chữ hiển thị không nằm trong shared (chỉ ở frontend/src/i
         expect(JSON.stringify(value)).not.toMatch(japanese);
       }
     }
+  });
+});
+
+describe('login max attempts setting', () => {
+  it('has the app_settings key and default 5', () => {
+    expect(SETTING_KEYS.loginMaxAttempts).toBe('login_max_attempts');
+    expect(DEFAULT_LOGIN_MAX_ATTEMPTS).toBe(5);
+  });
+
+  it.each([3, 5, 10])('accepts { value: %s }', (value) => {
+    expect(loginMaxAttemptsSettingSchema.parse({ value })).toEqual({ value });
+  });
+
+  it.each([
+    ['below min', { value: 2 }],
+    ['above max', { value: 11 }],
+    ['fraction', { value: 4.5 }],
+    ['string', { value: '5' }],
+    ['null', { value: null }],
+    ['missing value', {}],
+    ['extra field', { value: 5, x: 1 }],
+    ['not an object', 5],
+  ])('rejects %s', (_label, body) => {
+    expect(loginMaxAttemptsSettingSchema.safeParse(body).success).toBe(false);
   });
 });
 

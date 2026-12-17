@@ -8,11 +8,13 @@ import { Prisma, User } from '@prisma/client';
 import {
   adminUserQuerySchema,
   FacilityType,
+  LockReason,
   Role,
   userInputSchema,
   UserStatus,
 } from '@shisetsu/shared';
 import { z } from 'zod';
+import { SessionsService } from '../auth/sessions.service';
 import { PrismaService } from '../common/prisma/prisma.service';
 import type { AuthUser } from '../permissions/current-user';
 import { ScopeService } from '../permissions/scope.service';
@@ -37,6 +39,8 @@ export const USER_ERRORS = {
   /** Người đã nghỉ việc: không khóa / mở khóa được. */
   RETIRED: 'RETIRED',
 } as const;
+
+const ADMIN_LOCK: LockReason = 'admin';
 
 /** Thứ bậc vai trò (số lớn = cao hơn) cho thao tác khóa. */
 const ROLE_RANK: Record<Role, number> = {
@@ -80,7 +84,7 @@ const ADMIN_USER_SELECT = {
 type AdminUserRecord = Prisma.UserGetPayload<{ select: typeof ADMIN_USER_SELECT }>;
 
 /** Vai trò mà actor được khóa/mở: hq_admin → mọi vai trò; còn lại → chỉ vai trò thấp hơn mình. */
-function lockableRoles(actorRole: Role): Role[] {
+export function lockableRoles(actorRole: Role): Role[] {
   const all = Object.keys(ROLE_RANK) as Role[];
   if (actorRole === 'hq_admin') return all;
   const rank = ROLE_RANK[actorRole];
@@ -127,6 +131,7 @@ export class UsersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly scope: ScopeService,
+    private readonly sessions: SessionsService,
   ) {}
 
   /**
@@ -189,14 +194,26 @@ export class UsersService {
     if (!allowedRoles.includes(target.role)) throw new NotFoundException('Not found');
     if (target.status === 'retired') throw new BadRequestException(USER_ERRORS.RETIRED);
 
-    const { count } = await this.prisma.user.updateMany({
-      where: {
-        id: target.id,
-        facility: { is: facilityScope },
-        status: { not: 'retired' },
-        role: { in: allowedRoles },
-      },
-      data: { status: locked ? 'locked' : 'active' },
+    // Lock: mark it as an admin lock and end every session (all devices out at once).
+    // Unlock: also clear the failed-login streak, otherwise the next wrong password locks again.
+    // TODO(A-04 unlock): unlocking should also clear Auth0's own per user + IP block
+    // (Management API `user-blocks`) once the unlock screen is built.
+    const now = new Date();
+    const data: Prisma.UserUpdateManyMutationInput = locked
+      ? { status: 'locked', lockedAt: now, lockReason: ADMIN_LOCK }
+      : { status: 'active', failedLoginCount: 0, lockedAt: null, lockReason: null };
+    const count = await this.prisma.$transaction(async (tx) => {
+      const result = await tx.user.updateMany({
+        where: {
+          id: target.id,
+          facility: { is: facilityScope },
+          status: { not: 'retired' },
+          role: { in: allowedRoles },
+        },
+        data,
+      });
+      if (result.count > 0 && locked) await this.sessions.revokeAllForUser(target.id, tx, now);
+      return result.count;
     });
     if (count === 0) throw new NotFoundException('Not found');
     return toAdminRow(await this.findInScope(facilityScope, target.id));

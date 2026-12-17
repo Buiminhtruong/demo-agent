@@ -8,6 +8,7 @@ import {
   PermissionScope,
 } from '@shisetsu/shared';
 import { PrismaService } from '../common/prisma/prisma.service';
+import { isLockDateReached } from '../common/time/tokyo-date';
 import type { AuthUser, PermissionTarget } from './current-user';
 import { SettingsService } from './settings.service';
 
@@ -19,10 +20,10 @@ export class PermissionsService {
   ) {}
 
   /**
-   * Người dùng có được làm `action` trên đối tượng `target` không.
-   * Phạm vi region/facility mà thiếu thông tin phạm vi của đối tượng → từ chối (không mặc định cho qua).
-   * `target` (facilityId / regionId của đối tượng) là BẮT BUỘC; kiểm "có quyền này ở đâu đó" thì dùng
-   * `hasAction()`. Thiếu target (gọi từ JS) / vai trò / phạm vi lạ → false.
+   * Whether `user` may do `action` on `target`.
+   * Region/facility scope with no scope info on the target → denied (never allowed by default).
+   * `target` (facilityId / regionId of the object) is REQUIRED; to check "has this permission
+   * somewhere" use `hasAction()`. Missing target (from JS) / unknown role / unknown scope → false.
    */
   async can(user: AuthUser, action: PermissionAction, target: PermissionTarget): Promise<boolean> {
     if (!target) return false;
@@ -45,8 +46,8 @@ export class PermissionsService {
   }
 
   /**
-   * Có quyền `action` ở ít nhất một phạm vi (guard dùng). Danh sách cho phép tường minh:
-   * all/region/facility → true; toggle → công tắc; còn lại (none, giá trị lạ, undefined) → false.
+   * Has `action` in at least one scope (used by the guard). Explicit allow list:
+   * all/region/facility → true; toggle → the switch; anything else (none, unknown, undefined) → false.
    */
   async hasAction(user: AuthUser, action: PermissionAction): Promise<boolean> {
     const scope = this.scopeOf(user, action);
@@ -62,14 +63,14 @@ export class PermissionsService {
     }
   }
 
-  /** Ô bảng quyền; quyền/vai trò không có trong bảng → undefined (coi như không có quyền). */
+  /** Matrix cell; action/role not in the matrix → undefined (treated as no permission). */
   private scopeOf(user: AuthUser, action: PermissionAction): PermissionScope | undefined {
     const row = PERMISSION_MATRIX[action] as
       (typeof PERMISSION_MATRIX)[PermissionAction] | undefined;
     return row?.[user.role];
   }
 
-  /** Phạm vi thực tế từng quyền (toggle → facility / none theo công tắc hiện tại). */
+  /** Effective scope per action (toggle → facility / none from the current switch). */
   async effectiveFor(user: AuthUser): Promise<EffectivePermissions> {
     const needsSwitch = PERMISSION_ACTIONS.some(
       (a) => PERMISSION_MATRIX[a][user.role] === 'toggle',
@@ -86,9 +87,9 @@ export class PermissionsService {
   }
 
   /**
-   * Tải người dùng thành AuthUser; không tồn tại, `status` ≠ active (bị khóa/nghỉ), hoặc ngày khóa
-   * (`lockDate`) là hôm nay hay trước đó theo ngày Nhật (Asia/Tokyo) → null.
-   * Resolver đăng nhập (#22228) dùng hàm này để người bị khóa nhận 401.
+   * Loads a user as AuthUser; missing, `status` ≠ active (locked/retired), or `lockDate` today or
+   * earlier in Japan time (Asia/Tokyo) → null.
+   * The session resolver uses this so that a locked user gets 401 on the next request.
    */
   async loadAuthUser(userId: string): Promise<AuthUser | null> {
     const user = await this.prisma.user.findUnique({
@@ -103,7 +104,7 @@ export class PermissionsService {
       },
     });
     if (!user || user.status !== 'active') return null;
-    if (user.lockDate && toYmd(user.lockDate) <= tokyoToday()) return null;
+    if (isLockDateReached(user.lockDate)) return null;
     return {
       id: user.id,
       role: user.role,
@@ -112,7 +113,7 @@ export class PermissionsService {
     };
   }
 
-  /** Mọi thông tin phạm vi có trong target phải trùng khu vực của user; không có thông tin → false. */
+  /** Every scope field present on the target must match the user's region; none present → false. */
   private async inUserRegion(user: AuthUser, target: PermissionTarget): Promise<boolean> {
     if (!user.regionId) return false;
     const hasFacility = target.facilityId !== undefined;
@@ -128,19 +129,4 @@ export class PermissionsService {
     }
     return true;
   }
-}
-
-/** Cột DATE (Prisma trả nửa đêm UTC) → 'YYYY-MM-DD'. */
-function toYmd(date: Date): string {
-  return date.toISOString().slice(0, 10);
-}
-
-/** Ngày hôm nay theo giờ Nhật, dạng 'YYYY-MM-DD'. */
-function tokyoToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Tokyo',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(now);
 }

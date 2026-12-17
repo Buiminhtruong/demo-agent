@@ -82,6 +82,9 @@
     "UNAUTHORIZED": "Cần đăng nhập. Vui lòng đăng nhập lại.",
     "FORBIDDEN": "Bạn không có quyền thực hiện thao tác này.",
     "SERVICE_UNAVAILABLE": "Dịch vụ tạm thời không dùng được. Vui lòng thử lại sau.",
+    "INVALID_CREDENTIALS": "Mã nhân viên hoặc mật khẩu không đúng.",
+    "ACCOUNT_LOCKED": "Tài khoản này đã bị khóa. Vui lòng liên hệ quản trị viên.",
+    "MFA_REQUIRED": "Cần xác thực 2 bước.",
     "network": "Lỗi kết nối. Vui lòng kiểm tra mạng."
   },
   "health": {

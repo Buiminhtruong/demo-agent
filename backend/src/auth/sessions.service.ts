@@ -1,0 +1,99 @@
+import { Inject, Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
+import { createHash, randomBytes } from 'node:crypto';
+import { APP_CONFIG, type AppConfig } from '../common/config/app-config';
+import { PrismaService } from '../common/prisma/prisma.service';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** `last_seen_at` is refreshed at most this often, to avoid one write per request. */
+export const LAST_SEEN_THROTTLE_MS = 5 * 60 * 1000;
+/** Upper bound of a token string we bother hashing (32 bytes base64url = 43 chars). */
+const MAX_TOKEN_LENGTH = 256;
+
+export interface SessionContext {
+  device: string | null;
+  ip: string | null;
+}
+
+export interface CreatedSession {
+  /** Returned to the client once; only its SHA-256 is stored. */
+  token: string;
+  expiresAt: Date;
+}
+
+export function hashToken(token: string): string {
+  return createHash('sha256').update(token, 'utf8').digest('hex');
+}
+
+/** Backend login sessions: opaque random tokens, stored as SHA-256 hex only. */
+@Injectable()
+export class SessionsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+  ) {}
+
+  async create(
+    userId: string,
+    ctx: SessionContext,
+    tx?: Prisma.TransactionClient,
+    now: Date = new Date(),
+  ): Promise<CreatedSession> {
+    const token = randomBytes(32).toString('base64url');
+    const expiresAt = new Date(now.getTime() + this.config.sessionTtlDays * DAY_MS);
+    await (tx ?? this.prisma).userSession.create({
+      data: {
+        userId,
+        tokenHash: hashToken(token),
+        device: ctx.device,
+        ip: ctx.ip,
+        createdAt: now,
+        lastSeenAt: now,
+        expiresAt,
+      },
+    });
+    return { token, expiresAt };
+  }
+
+  /** User id of a live session (exists, not revoked, not expired); otherwise null. */
+  async findUserIdByToken(token: string, now: Date = new Date()): Promise<string | null> {
+    if (!token || token.length > MAX_TOKEN_LENGTH) return null;
+    const session = await this.prisma.userSession.findUnique({
+      where: { tokenHash: hashToken(token) },
+      select: { id: true, userId: true, expiresAt: true, revokedAt: true, lastSeenAt: true },
+    });
+    if (!session || session.revokedAt !== null || session.expiresAt <= now) return null;
+
+    if (now.getTime() - session.lastSeenAt.getTime() >= LAST_SEEN_THROTTLE_MS) {
+      // Conditional write so concurrent requests do not all update; revoked rows are left alone.
+      await this.prisma.userSession.updateMany({
+        where: { id: session.id, revokedAt: null, lastSeenAt: session.lastSeenAt },
+        data: { lastSeenAt: now },
+      });
+    }
+    return session.userId;
+  }
+
+  /** Revokes one session; returns whether a live session was revoked. */
+  async revoke(token: string, now: Date = new Date()): Promise<boolean> {
+    if (!token || token.length > MAX_TOKEN_LENGTH) return false;
+    const { count } = await this.prisma.userSession.updateMany({
+      where: { tokenHash: hashToken(token), revokedAt: null },
+      data: { revokedAt: now },
+    });
+    return count > 0;
+  }
+
+  /** Revokes every live session of a user (all devices); returns how many were revoked. */
+  async revokeAllForUser(
+    userId: string,
+    tx?: Prisma.TransactionClient,
+    now: Date = new Date(),
+  ): Promise<number> {
+    const { count } = await (tx ?? this.prisma).userSession.updateMany({
+      where: { userId, revokedAt: null, expiresAt: { gt: now } },
+      data: { revokedAt: now },
+    });
+    return count;
+  }
+}

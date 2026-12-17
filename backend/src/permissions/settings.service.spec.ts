@@ -40,6 +40,38 @@ describe('SettingsService.getStaffCanCreateGroup', () => {
   });
 });
 
+describe('SettingsService.getLoginMaxAttempts', () => {
+  it('no row → default 5', async () => {
+    const { service, findUnique } = setup(null);
+    expect(await service.getLoginMaxAttempts()).toBe(5);
+    expect(findUnique).toHaveBeenCalledWith({ where: { key: 'login_max_attempts' } });
+  });
+
+  it.each([3, 7, 10])('row { value: %s } → %s', async (value) => {
+    const { service } = setup({ key: 'login_max_attempts', value: { value } });
+    expect(await service.getLoginMaxAttempts()).toBe(value);
+  });
+
+  it.each([
+    ['below min', { value: 2 }],
+    ['above max', { value: 11 }],
+    ['string', { value: '4' }],
+    ['fraction', { value: 4.5 }],
+    ['bare number', 4],
+    ['null', null],
+  ])('invalid stored value (%s) → default 5', async (_label, value) => {
+    const { service } = setup({ key: 'login_max_attempts', value });
+    expect(await service.getLoginMaxAttempts()).toBe(5);
+  });
+
+  it('reads the database on every call (no cache)', async () => {
+    const { service, findUnique } = setup(null);
+    await service.getLoginMaxAttempts();
+    await service.getLoginMaxAttempts();
+    expect(findUnique).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('SettingsService.setStaffCanCreateGroup', () => {
   it('upsert { enabled } kèm người đổi, trả giá trị mới', async () => {
     const { service, upsert } = setup(null);

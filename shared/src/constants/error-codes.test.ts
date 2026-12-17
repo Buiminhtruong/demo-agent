@@ -1,8 +1,11 @@
 import { ERROR_CODES } from './error-codes';
 
 describe('ERROR_CODES', () => {
-  it('có đủ 6 mã, giá trị trùng tên', () => {
+  it('has all 9 codes, values equal to names', () => {
     expect(ERROR_CODES).toEqual({
+      INVALID_CREDENTIALS: 'INVALID_CREDENTIALS',
+      ACCOUNT_LOCKED: 'ACCOUNT_LOCKED',
+      MFA_REQUIRED: 'MFA_REQUIRED',
       INTERNAL: 'INTERNAL',
       VALIDATION: 'VALIDATION',
       NOT_FOUND: 'NOT_FOUND',

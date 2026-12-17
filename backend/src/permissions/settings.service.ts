@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { SETTING_KEYS, staffGroupSettingSchema } from '@shisetsu/shared';
+import {
+  DEFAULT_LOGIN_MAX_ATTEMPTS,
+  loginMaxAttemptsSettingSchema,
+  SETTING_KEYS,
+  staffGroupSettingSchema,
+} from '@shisetsu/shared';
 import { PrismaService } from '../common/prisma/prisma.service';
 import type { AuthUser } from './current-user';
 
@@ -16,6 +21,16 @@ export class SettingsService {
     if (!row) return false;
     const parsed = staffGroupSettingSchema.safeParse(row.value);
     return parsed.success ? parsed.data.enabled : false;
+  }
+
+  /** No row or an invalid value → DEFAULT_LOGIN_MAX_ATTEMPTS. Read on every call so a change applies at once. */
+  async getLoginMaxAttempts(): Promise<number> {
+    const row = await this.prisma.appSetting.findUnique({
+      where: { key: SETTING_KEYS.loginMaxAttempts },
+    });
+    if (!row) return DEFAULT_LOGIN_MAX_ATTEMPTS;
+    const parsed = loginMaxAttemptsSettingSchema.safeParse(row.value);
+    return parsed.success ? parsed.data.value : DEFAULT_LOGIN_MAX_ATTEMPTS;
   }
 
   /** TODO: ghi nhật ký kiểm toán khi có bảng audit_logs (ticket sau). */

@@ -96,8 +96,53 @@ model User {
   updatedAt         DateTime       @updatedAt @map("updated_at")
   managedFacilities Facility[]     @relation("FacilityManager")
   updatedSettings   AppSetting[]   @relation("AppSettingUpdatedBy")
+  failedLoginCount  Int            @default(0) @map("failed_login_count")
+  lockedAt          DateTime?      @map("locked_at") @db.Timestamptz
+  /// 'too_many_failures' | 'admin' (LOCK_REASONS in @shisetsu/shared).
+  lockReason        String?        @map("lock_reason")
+  lastLoginAt       DateTime?      @map("last_login_at") @db.Timestamptz
+  sessions          UserSession[]
+  auditActed        AuditLog[]     @relation("AuditActor")
+  auditTargeted     AuditLog[]     @relation("AuditTarget")
 
   @@map("users")
+}
+
+/// Login session of the backend. Only the SHA-256 of the token is stored.
+model UserSession {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique @map("token_hash")
+  device     String?
+  ip         String?
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  lastSeenAt DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz
+
+  @@index([userId])
+  @@map("user_sessions")
+}
+
+/// Append-only audit trail (a trigger in the migration rejects UPDATE).
+/// facility_id has no FK on purpose: the log must outlive facility changes.
+model AuditLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  occurredAt   DateTime @default(now()) @map("occurred_at") @db.Timestamptz
+  actorUserId  String?  @map("actor_user_id") @db.Uuid
+  actor        User?    @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  action       String
+  targetUserId String?  @map("target_user_id") @db.Uuid
+  target       User?    @relation("AuditTarget", fields: [targetUserId], references: [id], onDelete: SetNull)
+  facilityId   String?  @map("facility_id") @db.Uuid
+  ip           String?
+  device       String?
+  details      Json     @default("{}")
+
+  @@index([occurredAt])
+  @@index([action])
+  @@map("audit_logs")
 }
 
 /// Cài đặt hệ thống dạng khóa → giá trị JSON (vd `staff_can_create_group` = `{ "enabled": true }`).
