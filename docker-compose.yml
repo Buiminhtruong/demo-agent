@@ -25,5 +25,13 @@ services:
     ports:
       - '6379:6379'
 
+  # Hộp thư giả cho dev: backend gửi mail qua SMTP localhost:1025, xem mail ở http://localhost:8025.
+  # Chỉ mở cho máy này (127.0.0.1). Môi trường thật dùng SMTP của Amazon SES, không dùng Mailpit.
+  mailpit:
+    image: axllent/mailpit
+    ports:
+      - '127.0.0.1:1025:1025'
+      - '127.0.0.1:8025:8025'
+
 volumes:
   postgres-data:

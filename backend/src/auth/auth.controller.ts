@@ -9,8 +9,16 @@ import {
   Req,
   UnauthorizedException,
 } from '@nestjs/common';
-import { loginRequestSchema, type LoginResponse } from '@shisetsu/shared';
+import {
+  loginRequestSchema,
+  mfaResendRequestSchema,
+  mfaVerifyRequestSchema,
+  type LoginResponse,
+  type MfaChallengeResponse,
+  type MfaVerifyResponse,
+} from '@shisetsu/shared';
 import type { Request } from 'express';
+import type { z } from 'zod';
 import type { AuthenticatedRequest, AuthUser } from '../permissions/current-user';
 import { CurrentUser, Public, RequirePermission } from '../permissions/decorators';
 import { AuthService, type RequestContext } from './auth.service';
@@ -29,6 +37,19 @@ export function requestContextOf(req: Request): RequestContext {
   };
 }
 
+/**
+ * Parses a public request body; 400 lists field names and issue codes only, never the typed
+ * values (passwords, codes, tokens).
+ */
+function parseBody<T extends z.ZodType>(schema: T, body: unknown): z.output<T> {
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) {
+    const fields = parsed.error.issues.map((i) => `${i.path.join('.') || '(root)'} (${i.code})`);
+    throw new BadRequestException(`Invalid fields: ${fields.join(', ')}`);
+  }
+  return parsed.data;
+}
+
 @Controller()
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
@@ -37,13 +58,23 @@ export class AuthController {
   @Public()
   @HttpCode(HttpStatus.OK)
   async login(@Body() body: unknown, @Req() req: Request): Promise<LoginResponse> {
-    const parsed = loginRequestSchema.safeParse(body);
-    if (!parsed.success) {
-      // Field names and issue codes only: never echo the typed password.
-      const fields = parsed.error.issues.map((i) => `${i.path.join('.') || '(root)'} (${i.code})`);
-      throw new BadRequestException(`Invalid fields: ${fields.join(', ')}`);
-    }
-    return this.auth.login(parsed.data, requestContextOf(req));
+    return this.auth.login(parseBody(loginRequestSchema, body), requestContextOf(req));
+  }
+
+  /** Second step: the 6-digit code emailed after the right password. */
+  @Post('auth/mfa/verify')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  async verifyMfa(@Body() body: unknown, @Req() req: Request): Promise<MfaVerifyResponse> {
+    return this.auth.verifyMfa(parseBody(mfaVerifyRequestSchema, body), requestContextOf(req));
+  }
+
+  /** Emails a new code for a pending challenge (60-second cooldown, at most 5 resends). */
+  @Post('auth/mfa/resend')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  async resendMfa(@Body() body: unknown, @Req() req: Request): Promise<MfaChallengeResponse> {
+    return this.auth.resendMfa(parseBody(mfaResendRequestSchema, body), requestContextOf(req));
   }
 
   @Post('auth/logout')

@@ -1,11 +1,15 @@
 import { ERROR_CODES } from './error-codes';
 
 describe('ERROR_CODES', () => {
-  it('has all 9 codes, values equal to names', () => {
+  it('has all 13 codes, values equal to names', () => {
     expect(ERROR_CODES).toEqual({
       INVALID_CREDENTIALS: 'INVALID_CREDENTIALS',
       ACCOUNT_LOCKED: 'ACCOUNT_LOCKED',
       MFA_REQUIRED: 'MFA_REQUIRED',
+      MFA_CODE_INVALID: 'MFA_CODE_INVALID',
+      MFA_CHALLENGE_EXPIRED: 'MFA_CHALLENGE_EXPIRED',
+      MFA_RESEND_TOO_SOON: 'MFA_RESEND_TOO_SOON',
+      MFA_UNAVAILABLE: 'MFA_UNAVAILABLE',
       INTERNAL: 'INTERNAL',
       VALIDATION: 'VALIDATION',
       NOT_FOUND: 'NOT_FOUND',

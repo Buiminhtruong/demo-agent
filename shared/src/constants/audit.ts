@@ -6,6 +6,9 @@ export const AUDIT_ACTIONS = [
   'login_succeeded',
   'logout',
   'force_logout',
+  'mfa_code_sent',
+  'mfa_failed',
+  'device_remembered',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

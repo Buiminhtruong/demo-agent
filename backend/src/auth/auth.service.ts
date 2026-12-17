@@ -1,17 +1,48 @@
 import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import type { UserStatus } from '@prisma/client';
-import type { LockReason, LoginRequest, LoginResponse } from '@shisetsu/shared';
+import type { Role, UserStatus } from '@prisma/client';
+import {
+  maskEmail,
+  MFA_CODE_TTL_MINUTES,
+  MFA_MAX_ATTEMPTS,
+  mfaCodeEmail,
+  type LockReason,
+  type LoginRequest,
+  type LoginResponse,
+  type LoginSuccessResponse,
+  type MfaChallengeResponse,
+  type MfaResendRequest,
+  type MfaVerifyRequest,
+  type MfaVerifyResponse,
+} from '@shisetsu/shared';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service';
-import { accountLocked, invalidCredentials, mfaRequired } from '../common/errors/app-exception';
+import {
+  accountLocked,
+  invalidCredentials,
+  mfaChallengeExpired,
+  mfaCodeInvalid,
+  mfaRequired,
+  mfaResendTooSoon,
+  mfaUnavailable,
+} from '../common/errors/app-exception';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { isLockDateReached } from '../common/time/tokyo-date';
 import type { AuthUser } from '../permissions/current-user';
 import { ScopeService } from '../permissions/scope.service';
 import { SettingsService } from '../permissions/settings.service';
+import { MAIL_SENDER, type MailSender } from '../mail/mail-sender';
 import { lockableRoles } from '../users/users.service';
+import {
+  canEverResend,
+  LoginChallengesService,
+  resendAvailableAtOf,
+  type CreatedChallenge,
+  type SentCode,
+} from './login-challenges.service';
+import { isTwoFactorRequired, mfaCodeMatches } from './mfa-code';
 import { PASSWORD_VERIFIER, type PasswordVerifier } from './password-verifier';
 import { SessionsService } from './sessions.service';
+import { TrustedDevicesService } from './trusted-devices.service';
 
 export const MAX_DEVICE_LENGTH = 100;
 export const MAX_LOGGED_CODE_LENGTH = 64;
@@ -28,10 +59,12 @@ interface LoginUser {
   employeeCode: string;
   name: string;
   displayName: string | null;
-  role: string;
+  role: Role;
   facilityId: string;
   status: UserStatus;
   lockDate: Date | null;
+  email: string | null;
+  twoFactorEnabled: boolean;
 }
 
 const LOGIN_USER_SELECT = {
@@ -43,7 +76,18 @@ const LOGIN_USER_SELECT = {
   facilityId: true,
   status: true,
   lockDate: true,
+  email: true,
+  twoFactorEnabled: true,
 } as const;
+
+/** Audit fields of a request by a known user about themself. */
+interface SelfContext {
+  ip: string | null;
+  device: string | null;
+  actorUserId: string;
+  targetUserId: string;
+  facilityId: string;
+}
 
 const uuidSchema = z.uuid();
 
@@ -66,7 +110,10 @@ export class AuthService {
     private readonly audit: AuditService,
     private readonly settings: SettingsService,
     private readonly scope: ScopeService,
+    private readonly challenges: LoginChallengesService,
+    private readonly trustedDevices: TrustedDevicesService,
     @Inject(PASSWORD_VERIFIER) private readonly verifier: PasswordVerifier,
+    @Inject(MAIL_SENDER) private readonly mail: MailSender,
   ) {}
 
   /**
@@ -76,7 +123,9 @@ export class AuthService {
    * - unknown code and wrong password → the same 401 INVALID_CREDENTIALS;
    * - locked / retired / lock date reached → 403 ACCOUNT_LOCKED without asking the verifier;
    * - the N-th consecutive wrong password locks the account (admin unlock only) → 403;
-   * - verifier unavailable → 503, not counted as a failure, nothing audited.
+   * - verifier unavailable → 503, not counted as a failure, nothing audited;
+   * - right password and a code required (#22229) → a code is emailed and the answer is a
+   *   challenge without a token, unless a valid remembered-device token was sent.
    */
   async login(input: LoginRequest, ctx: RequestContext): Promise<LoginResponse> {
     const device = deviceOf(input.device, ctx.userAgent);
@@ -96,10 +145,19 @@ export class AuthService {
       throw invalidCredentials();
     }
 
-    const self = { ...base, actorUserId: user.id, targetUserId: user.id, facilityId: user.facilityId };
+    const self: SelfContext = {
+      ...base,
+      actorUserId: user.id,
+      targetUserId: user.id,
+      facilityId: user.facilityId,
+    };
     const blockedReason = blockReasonOf(user);
     if (blockedReason) {
-      await this.audit.record({ ...self, action: 'login_blocked', details: { reason: blockedReason } });
+      await this.audit.record({
+        ...self,
+        action: 'login_blocked',
+        details: { reason: blockedReason },
+      });
       throw accountLocked();
     }
 
@@ -111,7 +169,11 @@ export class AuthService {
     if (attempt === null) {
       // No slot left: the account was locked meanwhile, or every remaining slot is held by an
       // attempt still waiting for Auth0. Not locked here, since one of those may be right.
-      await this.audit.record({ ...self, action: 'login_blocked', details: { reason: 'attempt_limit' } });
+      await this.audit.record({
+        ...self,
+        action: 'login_blocked',
+        details: { reason: 'attempt_limit' },
+      });
       throw accountLocked();
     }
 
@@ -130,23 +192,130 @@ export class AuthService {
 
     switch (result) {
       case 'ok':
-        return this.succeed(user, self);
+        return this.afterRightPassword(user, self, input.trustedDeviceToken);
       case 'invalid':
         return this.fail(self, attempt, maxAttempts);
       case 'too_many_attempts':
         // Auth0's own per user + IP block: not counted by us.
         await this.releaseAttempt(user.id);
-        await this.audit.record({ ...self, action: 'login_blocked', details: { reason: 'auth0_blocked' } });
+        await this.audit.record({
+          ...self,
+          action: 'login_blocked',
+          details: { reason: 'auth0_blocked' },
+        });
         throw accountLocked();
       case 'mfa_required':
-        // The password was right, so the failure streak ends here.
-        // TODO(#22229): continue with the second factor instead of rejecting.
+        // The password was right, so the failure streak ends here. Our own emailed code replaced
+        // Auth0 MFA: this only happens when the tenant still has an MFA rule/Action.
+        this.logger.warn(
+          'Auth0 asked for MFA: remove MFA from the Auth0 tenant (codes are sent by the backend)',
+        );
         await this.prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: 0 } });
         throw mfaRequired();
       default:
         await this.releaseAttempt(user.id);
         throw new Error(`Unexpected password check result: ${String(result)}`);
     }
+  }
+
+  /**
+   * Second step: checks the emailed code of a challenge.
+   * - unknown / used / expired / out of attempts → 401 MFA_CHALLENGE_EXPIRED (log in again);
+   * - wrong code → 401 MFA_CODE_INVALID, the 5th wrong code ends the challenge (EXPIRED);
+   * - right code → one request consumes the challenge; the account must still be active (else
+   *   403 ACCOUNT_LOCKED); a session is created, plus a remembered device when asked.
+   */
+  async verifyMfa(input: MfaVerifyRequest, ctx: RequestContext): Promise<MfaVerifyResponse> {
+    const device = deviceOf(input.device, ctx.userAgent);
+    const base = { ip: ctx.ip, device };
+    const now = new Date();
+
+    // The attempt slot is taken before comparing: parallel guesses get at most 5 answers.
+    const attempt = await this.challenges.reserveAttempt(input.challengeId, now);
+    if (!attempt) throw mfaChallengeExpired();
+    const user = await this.prisma.user.findUnique({
+      where: { id: attempt.userId },
+      select: LOGIN_USER_SELECT,
+    });
+    if (!user) throw mfaChallengeExpired();
+    const self: SelfContext = {
+      ...base,
+      actorUserId: user.id,
+      targetUserId: user.id,
+      facilityId: user.facilityId,
+    };
+
+    if (!mfaCodeMatches(input.code, attempt.codeSalt, attempt.codeHash)) {
+      await this.audit.record({
+        ...self,
+        action: 'mfa_failed',
+        details: { attempts: attempt.attempts },
+      });
+      throw attempt.attempts >= MFA_MAX_ATTEMPTS ? mfaChallengeExpired() : mfaCodeInvalid();
+    }
+    if (!(await this.challenges.consume(attempt.id, attempt.codeHash, now))) {
+      throw mfaChallengeExpired();
+    }
+
+    // Locked, retired or past the lock date while the code was on its way.
+    const blockedReason = blockReasonOf(user);
+    if (blockedReason) {
+      await this.audit.record({
+        ...self,
+        action: 'login_blocked',
+        details: { reason: blockedReason },
+      });
+      throw accountLocked();
+    }
+    return this.succeed(user, self, { mfa: true }, input.rememberDevice === true);
+  }
+
+  /**
+   * Sends a NEW code for a pending challenge (the old code stops working, attempts restart,
+   * 10 more minutes). 429 MFA_RESEND_TOO_SOON within 60 seconds of the last send; after
+   * 5 resends, or when the challenge is no longer usable → 401 MFA_CHALLENGE_EXPIRED.
+   */
+  async resendMfa(input: MfaResendRequest, ctx: RequestContext): Promise<MfaChallengeResponse> {
+    const now = new Date();
+    const challenge = await this.challenges.findForResend(input.challengeId);
+    if (!challenge || !canEverResend(challenge, now)) throw mfaChallengeExpired();
+    const availableAt = resendAvailableAtOf(challenge.lastSentAt);
+    if (now < availableAt) throw mfaResendTooSoon(availableAt);
+
+    const user = challenge.user;
+    const self: SelfContext = {
+      ip: ctx.ip,
+      device: deviceOf(undefined, ctx.userAgent),
+      actorUserId: user.id,
+      targetUserId: user.id,
+      facilityId: user.facilityId,
+    };
+    const blockedReason = blockReasonOf(user);
+    if (blockedReason) {
+      await this.audit.record({
+        ...self,
+        action: 'login_blocked',
+        details: { reason: blockedReason },
+      });
+      throw accountLocked();
+    }
+    const email = user.email?.trim();
+    if (!email) throw mfaUnavailable();
+
+    const sent = await this.challenges.rotateCode(challenge.id, challenge.lastSentAt, now);
+    if (!sent) {
+      // Another request changed the challenge first (usually a parallel resend).
+      const latest = await this.challenges.findForResend(input.challengeId);
+      if (!latest || !canEverResend(latest, now)) throw mfaChallengeExpired();
+      throw mfaResendTooSoon(resendAvailableAtOf(latest.lastSentAt));
+    }
+    await this.sendCode(email, sent, challenge.id);
+    await this.audit.record({
+      ...self,
+      action: 'mfa_code_sent',
+      details: { resend: true, resendCount: challenge.resendCount + 1 },
+    });
+    return challengeResponse(input.challengeId, email, sent);
   }
 
   /** Revokes the caller's current session. */
@@ -219,36 +388,94 @@ export class AuthService {
     return this.prisma.user.findUnique({ where: { id: rows[0].id }, select: LOGIN_USER_SELECT });
   }
 
+  /**
+   * After the right password: session at once when no code is needed or a valid remembered
+   * device was sent; otherwise a code is emailed and a challenge is returned.
+   */
+  private async afterRightPassword(
+    user: LoginUser,
+    self: SelfContext,
+    trustedDeviceToken: string | undefined,
+  ): Promise<LoginResponse> {
+    const policy = await this.settings.getTwoFactorPolicy();
+    if (!isTwoFactorRequired(user.role, user.twoFactorEnabled, policy)) {
+      return this.succeed(user, self);
+    }
+    if (trustedDeviceToken && (await this.trustedDevices.use(user.id, trustedDeviceToken))) {
+      return this.succeed(user, self, { trustedDevice: true });
+    }
+
+    // The password was right: the failure streak ends here (as for a direct login). Conditional
+    // on `active`, since a concurrent attempt may have locked the account meanwhile.
+    const { count } = await this.prisma.user.updateMany({
+      where: { id: user.id, status: 'active' },
+      data: { failedLoginCount: 0 },
+    });
+    if (count !== 1) throw accountLocked();
+
+    const email = user.email?.trim();
+    if (!email) {
+      // Only staff can lack an email (CHECK constraint); they must ask an admin.
+      await this.audit.record({
+        ...self,
+        action: 'login_blocked',
+        details: { reason: 'no_email' },
+      });
+      throw mfaUnavailable();
+    }
+
+    const created: CreatedChallenge = await this.challenges.create(user.id, self);
+    await this.sendCode(email, created, created.id);
+    await this.audit.record({ ...self, action: 'mfa_code_sent', details: { resend: false } });
+    return challengeResponse(created.challengeId, email, created);
+  }
+
+  /** Emails a code; when the mail server refuses, the challenge is dropped and 503 propagates. */
+  private async sendCode(to: string, sent: SentCode, challengeRowId: string): Promise<void> {
+    try {
+      await this.mail.send({ to, ...mfaCodeEmail(sent.code, MFA_CODE_TTL_MINUTES) });
+    } catch (err) {
+      await this.challenges.remove(challengeRowId);
+      throw err;
+    }
+  }
+
   private async succeed(
     user: LoginUser,
-    self: { ip: string | null; device: string | null },
-  ): Promise<LoginResponse> {
+    self: SelfContext,
+    details?: Record<string, unknown>,
+    rememberDevice = false,
+  ): Promise<MfaVerifyResponse> {
     const now = new Date();
-    const session = await this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       // Conditional on `active`: a concurrent attempt may have locked the account meanwhile.
       const { count } = await tx.user.updateMany({
         where: { id: user.id, status: 'active' },
         data: { failedLoginCount: 0, lastLoginAt: now },
       });
       if (count !== 1) return null;
-      const created = await this.sessions.create(user.id, self, tx, now);
+      const session = await this.sessions.create(user.id, self, tx, now);
+      await this.audit.record(
+        { ...self, action: 'login_succeeded', ...(details ? { details } : {}) },
+        tx,
+      );
+      if (!rememberDevice) return { session, trusted: null };
+      const trusted = await this.trustedDevices.create(user.id, self, tx, now);
       await this.audit.record(
         {
           ...self,
-          action: 'login_succeeded',
-          actorUserId: user.id,
-          targetUserId: user.id,
-          facilityId: user.facilityId,
+          action: 'device_remembered',
+          details: { expiresAt: trusted.expiresAt.toISOString() },
         },
         tx,
       );
-      return created;
+      return { session, trusted };
     });
-    if (!session) throw accountLocked();
+    if (!result) throw accountLocked();
 
-    return {
-      token: session.token,
-      expiresAt: session.expiresAt.toISOString(),
+    const response: LoginSuccessResponse = {
+      token: result.session.token,
+      expiresAt: result.session.expiresAt.toISOString(),
       user: {
         id: user.id,
         employeeCode: user.employeeCode,
@@ -256,6 +483,12 @@ export class AuthService {
         displayName: user.displayName,
         role: user.role,
       },
+    };
+    if (!result.trusted) return response;
+    return {
+      ...response,
+      trustedDeviceToken: result.trusted.token,
+      trustedDeviceExpiresAt: result.trusted.expiresAt.toISOString(),
     };
   }
 
@@ -280,17 +513,7 @@ export class AuthService {
   }
 
   /** Wrong password: the reserved slot stays counted; the slot that reaches the limit locks. */
-  private async fail(
-    self: {
-      ip: string | null;
-      device: string | null;
-      actorUserId: string;
-      targetUserId: string;
-      facilityId: string;
-    },
-    failedCount: number,
-    maxAttempts: number,
-  ): Promise<never> {
+  private async fail(self: SelfContext, failedCount: number, maxAttempts: number): Promise<never> {
     await this.audit.record({
       ...self,
       action: 'login_failed',
@@ -306,12 +529,14 @@ export class AuthService {
       });
       if (count !== 1) return;
       const revokedSessions = await this.sessions.revokeAllForUser(self.targetUserId, tx);
+      // Remembered devices are forgotten too: after an unlock the code is asked again.
+      const revokedDevices = await this.trustedDevices.revokeAllForUser(self.targetUserId, tx);
       await this.audit.record(
         {
           ...self,
           action: 'account_locked',
           actorUserId: null,
-          details: { reason: TOO_MANY_FAILURES, failedCount, revokedSessions },
+          details: { reason: TOO_MANY_FAILURES, failedCount, revokedSessions, revokedDevices },
         },
         tx,
       );
@@ -320,8 +545,23 @@ export class AuthService {
   }
 }
 
+/** Body of a 200 asking for the emailed code. */
+function challengeResponse(
+  challengeId: string,
+  email: string,
+  sent: SentCode,
+): MfaChallengeResponse {
+  return {
+    mfaRequired: true,
+    challengeId,
+    maskedEmail: maskEmail(email),
+    expiresAt: sent.expiresAt.toISOString(),
+    resendAvailableAt: sent.resendAvailableAt.toISOString(),
+  };
+}
+
 /** Why a user may not log in at all, or null. */
-function blockReasonOf(user: LoginUser): string | null {
+function blockReasonOf(user: { status: UserStatus; lockDate: Date | null }): string | null {
   if (user.status === 'locked') return 'locked';
   if (user.status === 'retired') return 'retired';
   if (user.status !== 'active') return 'inactive';

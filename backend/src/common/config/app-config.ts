@@ -10,12 +10,16 @@ export const DEFAULT_DATABASE_URL = 'postgresql://shisetsu:shisetsu@localhost:54
 
 export const DEFAULT_AUTH0_CONNECTION = 'shisetsu-users';
 export const DEFAULT_SESSION_TTL_DAYS = 30;
+/** Mail defaults point at Mailpit of docker-compose.yml (dev). */
+export const DEFAULT_MAIL_SMTP_HOST = 'localhost';
+export const DEFAULT_MAIL_SMTP_PORT = 1025;
+export const DEFAULT_MAIL_FROM = 'no-reply@shisetsu.local';
+
+const blankToUndefined = (v: unknown): unknown =>
+  typeof v === 'string' && v.trim() === '' ? undefined : v;
 
 /** Empty string → undefined, so `AUTH0_DOMAIN=` in .env counts as "not set". */
-const optionalText = z.preprocess(
-  (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
-  z.string().trim().optional(),
-);
+const optionalText = z.preprocess(blankToUndefined, z.string().trim().optional());
 
 const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
@@ -37,6 +41,22 @@ const envSchema = z.object({
   AUTH0_CLIENT_SECRET: optionalText,
   AUTH0_CONNECTION: optionalText,
   SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(DEFAULT_SESSION_TTL_DAYS),
+  MAIL_SMTP_HOST: optionalText.pipe(z.string().default(DEFAULT_MAIL_SMTP_HOST)),
+  MAIL_SMTP_PORT: z.preprocess(
+    blankToUndefined,
+    z.coerce.number().int().min(1).max(65535).default(DEFAULT_MAIL_SMTP_PORT),
+  ),
+  // true = TLS from the first byte (port 465); false = plain, upgraded by STARTTLS when offered.
+  MAIL_SMTP_SECURE: optionalText.pipe(
+    z
+      .string()
+      .regex(/^(true|false|1|0)$/i, 'must be true or false')
+      .transform((v) => v === '1' || v.toLowerCase() === 'true')
+      .default(false),
+  ),
+  MAIL_SMTP_USER: optionalText,
+  MAIL_SMTP_PASS: optionalText,
+  MAIL_FROM: optionalText.pipe(z.email('must be an email address').default(DEFAULT_MAIL_FROM)),
 });
 
 export interface Auth0Config {
@@ -46,6 +66,15 @@ export interface Auth0Config {
   connection: string;
 }
 
+export interface MailConfig {
+  host: string;
+  port: number;
+  secure: boolean;
+  /** null when no SMTP login is configured (Mailpit in dev). */
+  auth: { user: string; pass: string } | null;
+  from: string;
+}
+
 export interface AppConfig {
   port: number;
   databaseUrl: string;
@@ -53,6 +82,7 @@ export interface AppConfig {
   /** null when AUTH0_DOMAIN, AUTH0_CLIENT_ID or AUTH0_CLIENT_SECRET is missing (login → 503). */
   auth0: Auth0Config | null;
   sessionTtlDays: number;
+  mail: MailConfig;
 }
 
 export function loadConfig(env: Record<string, string | undefined> = process.env): AppConfig {
@@ -63,6 +93,11 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     throw new Error(`Invalid environment variables — ${issues}`);
   }
   const d = parsed.data;
+  if (Boolean(d.MAIL_SMTP_USER) !== Boolean(d.MAIL_SMTP_PASS)) {
+    throw new Error(
+      'Invalid environment variables — MAIL_SMTP_USER and MAIL_SMTP_PASS must be set together',
+    );
+  }
   const auth0 =
     d.AUTH0_DOMAIN && d.AUTH0_CLIENT_ID && d.AUTH0_CLIENT_SECRET
       ? {
@@ -80,6 +115,16 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       .filter(Boolean),
     auth0,
     sessionTtlDays: d.SESSION_TTL_DAYS,
+    mail: {
+      host: d.MAIL_SMTP_HOST,
+      port: d.MAIL_SMTP_PORT,
+      secure: d.MAIL_SMTP_SECURE,
+      auth:
+        d.MAIL_SMTP_USER && d.MAIL_SMTP_PASS
+          ? { user: d.MAIL_SMTP_USER, pass: d.MAIL_SMTP_PASS }
+          : null,
+      from: d.MAIL_FROM,
+    },
   };
 }
 

@@ -7,6 +7,7 @@ import { PermissionsService } from '../permissions/permissions.service';
 import { ScopeService } from '../permissions/scope.service';
 import type { SettingsService } from '../permissions/settings.service';
 import type { SessionsService } from '../auth/sessions.service';
+import type { TrustedDevicesService } from '../auth/trusted-devices.service';
 import { UsersService } from './users.service';
 
 const careFacility = { id: 'fac-care', code: 'F-TEST-01', type: 'care', status: 'active' };
@@ -28,6 +29,7 @@ function makeService(facility: unknown = careFacility, create = jest.fn()) {
       prisma as unknown as PrismaService,
       makeScope(prisma),
       {} as unknown as SessionsService,
+      {} as unknown as TrustedDevicesService,
     ),
     prisma,
   };
@@ -216,15 +218,18 @@ function makeAdminService(found: unknown = targetRow('staff'), writeCount = 1) {
     ),
   };
   const sessions = { revokeAllForUser: jest.fn(async () => 2) };
+  const trustedDevices = { revokeAllForUser: jest.fn(async () => 1) };
   const txClient: unknown = prisma;
   return {
     service: new UsersService(
       prisma as unknown as PrismaService,
       makeScope(prisma),
       sessions as unknown as SessionsService,
+      trustedDevices as unknown as TrustedDevicesService,
     ),
     prisma,
     sessions,
+    trustedDevices,
   };
 }
 
@@ -273,17 +278,38 @@ describe('UsersService.setLocked — quy tắc khóa/mở khóa', () => {
   it('admin lock revokes every session of the target; unlock revokes nothing', async () => {
     const locking = makeAdminService();
     await locking.service.setLocked(manager, TARGET_ID, true);
-    expect(locking.sessions.revokeAllForUser).toHaveBeenCalledWith(TARGET_ID, expect.anything(), expect.any(Date));
+    expect(locking.sessions.revokeAllForUser).toHaveBeenCalledWith(
+      TARGET_ID,
+      expect.anything(),
+      expect.any(Date),
+    );
 
     const unlocking = makeAdminService(targetRow('staff', 'locked'));
     await unlocking.service.setLocked(manager, TARGET_ID, false);
     expect(unlocking.sessions.revokeAllForUser).not.toHaveBeenCalled();
   });
 
+  it('admin lock also revokes remembered devices (in the same transaction); unlock does not', async () => {
+    const locking = makeAdminService();
+    await locking.service.setLocked(manager, TARGET_ID, true);
+    expect(locking.trustedDevices.revokeAllForUser).toHaveBeenCalledWith(
+      TARGET_ID,
+      locking.prisma,
+      expect.any(Date),
+    );
+
+    const unlocking = makeAdminService(targetRow('staff', 'locked'));
+    await unlocking.service.setLocked(manager, TARGET_ID, false);
+    expect(unlocking.trustedDevices.revokeAllForUser).not.toHaveBeenCalled();
+  });
+
   it('a lock that writes no row (target changed meanwhile) revokes nothing → 404', async () => {
-    const { service, sessions } = makeAdminService(targetRow('staff'), 0);
-    await expect(service.setLocked(manager, TARGET_ID, true)).rejects.toBeInstanceOf(NotFoundException);
+    const { service, sessions, trustedDevices } = makeAdminService(targetRow('staff'), 0);
+    await expect(service.setLocked(manager, TARGET_ID, true)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
     expect(sessions.revokeAllForUser).not.toHaveBeenCalled();
+    expect(trustedDevices.revokeAllForUser).not.toHaveBeenCalled();
   });
 
   it('tìm người bị thao tác kèm bộ lọc phạm vi của actor (lọc ở câu truy vấn)', async () => {

@@ -42,6 +42,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
           ? exception.code
           : (CODE_BY_STATUS[status] ?? ERROR_CODES.INTERNAL);
       const body: ApiError = { code, message: messageOf(exception) };
+      if (exception instanceof AppException && exception.details) body.details = exception.details;
       res.status(status).json(body);
       return;
     }

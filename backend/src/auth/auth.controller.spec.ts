@@ -9,12 +9,18 @@ const USER: AuthUser = { id: 'u1', role: 'staff', facilityId: 'f1', regionId: 'r
 function setup() {
   const auth = {
     login: jest.fn(async () => ({ token: 't' })),
+    verifyMfa: jest.fn(async () => ({ token: 't' })),
+    resendMfa: jest.fn(async () => ({ mfaRequired: true })),
     logout: jest.fn(async () => undefined),
     forceLogout: jest.fn(async () => ({ revokedSessions: 0 })),
   };
   const controller = new AuthController(auth as unknown as AuthService);
   const req = (extra: Partial<AuthenticatedRequest> = {}) =>
-    ({ ip: '198.51.100.4', headers: { 'user-agent': 'UA/1' }, ...extra }) as unknown as AuthenticatedRequest;
+    ({
+      ip: '198.51.100.4',
+      headers: { 'user-agent': 'UA/1' },
+      ...extra,
+    }) as unknown as AuthenticatedRequest;
   return { auth, controller, req };
 }
 
@@ -64,14 +70,65 @@ describe('AuthController', () => {
       const err = await t.controller
         .login({ employeeCode: '', password: 'Typed-Secret' }, t.req() as Request)
         .catch((e: BadRequestException) => e);
-      expect(JSON.stringify((err as BadRequestException).getResponse())).not.toContain('Typed-Secret');
+      expect(JSON.stringify((err as BadRequestException).getResponse())).not.toContain(
+        'Typed-Secret',
+      );
+    });
+  });
+
+  describe('POST /auth/mfa/verify and /auth/mfa/resend validation', () => {
+    const ID = 'c'.repeat(43);
+
+    it('verify passes the parsed body and request context to the service', async () => {
+      const t = setup();
+      await t.controller.verifyMfa(
+        { challengeId: ID, code: '012345', rememberDevice: true, device: ' Pixel ' },
+        t.req() as Request,
+      );
+      expect(t.auth.verifyMfa).toHaveBeenCalledWith(
+        { challengeId: ID, code: '012345', rememberDevice: true, device: 'Pixel' },
+        { ip: '198.51.100.4', userAgent: 'UA/1' },
+      );
+    });
+
+    it.each([
+      ['missing code', { challengeId: ID }],
+      ['5-digit code', { challengeId: ID, code: '12345' }],
+      ['code with letters', { challengeId: ID, code: 'abcdef' }],
+      ['challenge too long', { challengeId: 'c'.repeat(129), code: '123456' }],
+      ['unknown field', { challengeId: ID, code: '123456', userId: 'x' }],
+    ])('verify: %s → 400 without echoing the code, service not called', async (_label, body) => {
+      const t = setup();
+      const err = await t.controller
+        .verifyMfa(body, t.req() as Request)
+        .catch((e: BadRequestException) => e);
+      expect(err).toBeInstanceOf(BadRequestException);
+      const message = JSON.stringify((err as BadRequestException).getResponse());
+      if ('code' in body) expect(message).not.toContain(String(body.code));
+      expect(t.auth.verifyMfa).not.toHaveBeenCalled();
+    });
+
+    it('resend passes the challenge and context; invalid body → 400', async () => {
+      const t = setup();
+      await t.controller.resendMfa({ challengeId: ID }, t.req() as Request);
+      expect(t.auth.resendMfa).toHaveBeenCalledWith(
+        { challengeId: ID },
+        { ip: '198.51.100.4', userAgent: 'UA/1' },
+      );
+      await expect(t.controller.resendMfa({}, t.req() as Request)).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(t.auth.resendMfa).toHaveBeenCalledTimes(1);
     });
   });
 
   it('logout revokes the session token attached by the resolver', async () => {
     const t = setup();
     await t.controller.logout(USER, t.req({ sessionToken: 'tok' }));
-    expect(t.auth.logout).toHaveBeenCalledWith('tok', USER, { ip: '198.51.100.4', userAgent: 'UA/1' });
+    expect(t.auth.logout).toHaveBeenCalledWith('tok', USER, {
+      ip: '198.51.100.4',
+      userAgent: 'UA/1',
+    });
   });
 
   it('logout without a session token → 401', async () => {

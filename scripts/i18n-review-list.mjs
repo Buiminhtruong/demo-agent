@@ -1,4 +1,5 @@
-// Generates the customer review list of UI texts (CSV) from the ja/vi locale files.
+// Generates the customer review list of UI texts (CSV) from the ja/vi locale files and the
+// server email texts (shared/src/i18n/email-texts.json, listed under the `email.` keys).
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,6 +50,7 @@ const SCREENS = {
   'A-07': ['グループ・掲示板管理', 'Quản lý nhóm · bảng tin'],
   'A-08': ['監査ログ', 'Nhật ký kiểm toán'],
   'A-09': ['保管・セキュリティ設定', 'Cài đặt lưu trữ · bảo mật'],
+  email: ['メール', 'Email'],
 };
 
 const SCREEN_ORDER = Object.keys(SCREENS);
@@ -86,6 +88,7 @@ const PREFIXES = {
   'admin.audit': 'A-08',
   'admin.security': 'A-09',
   admin: 'A-common',
+  email: 'email',
 };
 
 const SORTED_PREFIXES = Object.keys(PREFIXES).sort((a, b) => b.length - a.length);
@@ -99,8 +102,7 @@ function screenId(key) {
 
 function label(id) {
   const [ja, vi] = SCREENS[id];
-  if (id === 'common') return `${ja} / ${vi}`;
-  if (id === 'A-common') return `${ja} / ${vi}`;
+  if (id === 'common' || id === 'A-common' || id === 'email') return `${ja} / ${vi}`;
   return `${id.replace('b', '')} ${ja} / ${vi}`;
 }
 
@@ -159,13 +161,24 @@ export function toCsv(rows) {
   return `${bom}${rows.map((r) => r.map(field).join(',')).join('\r\n')}\r\n`;
 }
 
+const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
+
+/** ja/vi trees to review: the app locale files plus the email texts under `email`. */
+export function loadSources(root) {
+  const dir = resolve(root, 'frontend/src/i18n/locales');
+  const emails = readJson(resolve(root, 'shared/src/i18n/email-texts.json'));
+  const ja = readJson(resolve(dir, 'ja.json'));
+  const vi = readJson(resolve(dir, 'vi.json'));
+  if ('email' in ja || 'email' in vi)
+    throw new Error('locale files must not use the reserved key: email');
+  return { ja: { ...ja, email: emails.ja }, vi: { ...vi, email: emails.vi } };
+}
+
 function main() {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-  const dir = resolve(root, 'frontend/src/i18n/locales');
-  const ja = JSON.parse(readFileSync(resolve(dir, 'ja.json'), 'utf8'));
-  const vi = JSON.parse(readFileSync(resolve(dir, 'vi.json'), 'utf8'));
   let rows;
   try {
+    const { ja, vi } = loadSources(root);
     rows = buildRows(ja, vi);
   } catch (e) {
     console.error(e.message);

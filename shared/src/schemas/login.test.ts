@@ -41,7 +41,30 @@ describe('loginRequestSchema', () => {
     ['code of 64 chars', { employeeCode: 'a'.repeat(64), password: 'x' }],
     ['password of 256 chars', { employeeCode: 'a', password: 'p'.repeat(256) }],
     ['device of 100 chars', { employeeCode: 'a', password: 'x', device: 'd'.repeat(100) }],
+    [
+      'trusted device token of 128 chars',
+      { employeeCode: 'a', password: 'x', trustedDeviceToken: 't'.repeat(128) },
+    ],
   ])('accepts boundary: %s', (_label, body) => {
     expect(loginRequestSchema.safeParse(body).success).toBe(true);
+  });
+
+  it('keeps an optional trusted device token', () => {
+    expect(
+      loginRequestSchema.parse({ employeeCode: 'a', password: 'x', trustedDeviceToken: 'tok' }),
+    ).toEqual({ employeeCode: 'a', password: 'x', trustedDeviceToken: 'tok' });
+  });
+
+  it.each([
+    [
+      'trusted device token over 128 chars',
+      { employeeCode: 'a', password: 'x', trustedDeviceToken: 't'.repeat(129) },
+    ],
+    [
+      'non-string trusted device token',
+      { employeeCode: 'a', password: 'x', trustedDeviceToken: 1 },
+    ],
+  ])('rejects %s', (_label, body) => {
+    expect(loginRequestSchema.safeParse(body).success).toBe(false);
   });
 });

@@ -13,7 +13,11 @@ import {
   accountLocked,
   AppException,
   invalidCredentials,
+  mfaChallengeExpired,
+  mfaCodeInvalid,
   mfaRequired,
+  mfaResendTooSoon,
+  mfaUnavailable,
 } from '../errors/app-exception';
 import { HttpExceptionFilter } from './http-exception.filter';
 
@@ -78,6 +82,32 @@ describe('HttpExceptionFilter', () => {
     expect(run(new AppException(HttpStatus.CONFLICT, 'VALIDATION', 'x'))).toEqual({
       status: 409,
       body: { code: 'VALIDATION', message: 'x' },
+    });
+  });
+
+  it('two-step errors: codes, statuses; only the resend error carries details', () => {
+    expect(run(mfaCodeInvalid())).toEqual({
+      status: 401,
+      body: { code: 'MFA_CODE_INVALID', message: 'Invalid verification code' },
+    });
+    expect(run(mfaChallengeExpired())).toEqual({
+      status: 401,
+      body: { code: 'MFA_CHALLENGE_EXPIRED', message: 'Verification expired, log in again' },
+    });
+    expect(run(mfaUnavailable())).toEqual({
+      status: 403,
+      body: {
+        code: 'MFA_UNAVAILABLE',
+        message: 'Two-step verification unavailable: no email address',
+      },
+    });
+    expect(run(mfaResendTooSoon(new Date('2026-12-17T03:01:00.000Z')))).toEqual({
+      status: 429,
+      body: {
+        code: 'MFA_RESEND_TOO_SOON',
+        message: 'Resend available at 2026-12-17T03:01:00.000Z',
+        details: { resendAvailableAt: '2026-12-17T03:01:00.000Z' },
+      },
     });
   });
 

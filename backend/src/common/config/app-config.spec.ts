@@ -14,6 +14,13 @@ describe('loadConfig', () => {
       corsOrigins: ['http://localhost:8081'],
       auth0: null,
       sessionTtlDays: 30,
+      mail: {
+        host: 'localhost',
+        port: 1025,
+        secure: false,
+        auth: null,
+        from: 'no-reply@shisetsu.local',
+      },
     });
   });
 
@@ -90,6 +97,74 @@ describe('loadConfig', () => {
 
     it.each(['0', '366', '1.5', 'abc', '-3'])('rejects %s', (value) => {
       expect(() => loadConfig({ SESSION_TTL_DAYS: value })).toThrow(/SESSION_TTL_DAYS/);
+    });
+  });
+
+  describe('mail (SMTP)', () => {
+    const SES = {
+      MAIL_SMTP_HOST: 'email-smtp.ap-northeast-1.amazonaws.com',
+      MAIL_SMTP_PORT: '465',
+      MAIL_SMTP_SECURE: 'true',
+      MAIL_SMTP_USER: 'smtp-user',
+      MAIL_SMTP_PASS: 'smtp-pass',
+      MAIL_FROM: 'no-reply@example.co.jp',
+    };
+
+    it('reads every SMTP variable (SES style)', () => {
+      expect(loadConfig(SES).mail).toEqual({
+        host: 'email-smtp.ap-northeast-1.amazonaws.com',
+        port: 465,
+        secure: true,
+        auth: { user: 'smtp-user', pass: 'smtp-pass' },
+        from: 'no-reply@example.co.jp',
+      });
+    });
+
+    it.each([
+      ['true', true],
+      ['TRUE', true],
+      ['1', true],
+      ['false', false],
+      ['0', false],
+      ['', false],
+    ])('MAIL_SMTP_SECURE=%s → %s', (value, expected) => {
+      expect(loadConfig({ MAIL_SMTP_SECURE: value }).mail.secure).toBe(expected);
+    });
+
+    it('empty values fall back to the defaults', () => {
+      expect(
+        loadConfig({ MAIL_SMTP_HOST: ' ', MAIL_SMTP_PORT: '', MAIL_FROM: '' }).mail,
+      ).toMatchObject({
+        host: 'localhost',
+        port: 1025,
+        from: 'no-reply@shisetsu.local',
+      });
+    });
+
+    it.each([
+      ['MAIL_SMTP_PORT', { MAIL_SMTP_PORT: '0' }],
+      ['MAIL_SMTP_PORT', { MAIL_SMTP_PORT: '65536' }],
+      ['MAIL_SMTP_PORT', { MAIL_SMTP_PORT: 'abc' }],
+      ['MAIL_SMTP_SECURE', { MAIL_SMTP_SECURE: 'yes-please' }],
+      ['MAIL_FROM', { MAIL_FROM: 'not-an-address' }],
+    ])('rejects an invalid %s', (name, env) => {
+      expect(() => loadConfig(env)).toThrow(new RegExp(name));
+    });
+
+    it.each([
+      ['only the user', { MAIL_SMTP_USER: 'smtp-user' }],
+      ['only the password', { MAIL_SMTP_PASS: 'smtp-pass' }],
+    ])('rejects %s, naming both variables without echoing values', (_label, env) => {
+      let message = '';
+      try {
+        loadConfig(env);
+      } catch (err) {
+        message = String(err);
+      }
+      expect(message).toMatch(/MAIL_SMTP_USER/);
+      expect(message).toMatch(/MAIL_SMTP_PASS/);
+      expect(message).not.toContain('smtp-user');
+      expect(message).not.toContain('smtp-pass');
     });
   });
 });

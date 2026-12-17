@@ -80,30 +80,34 @@ model Facility {
 /// Mỗi nhân viên đúng 1 cơ sở + 1 vai trò.
 /// CHECK users_admin_email_required (trong migration): vai trò khác staff bắt buộc email (không trống).
 model User {
-  id                String         @id @default(uuid()) @db.Uuid
-  employeeCode      String         @unique @map("employee_code")
+  id                String           @id @default(uuid()) @db.Uuid
+  employeeCode      String           @unique @map("employee_code")
   name              String
-  displayName       String?        @map("display_name")
-  email             String?        @unique
+  displayName       String?          @map("display_name")
+  email             String?          @unique
   role              Role
   title             String?
-  employmentType    EmploymentType @default(full_time) @map("employment_type")
-  facilityId        String         @map("facility_id") @db.Uuid
-  facility          Facility       @relation("FacilityMembers", fields: [facilityId], references: [id])
-  status            UserStatus     @default(active)
-  lockDate          DateTime?      @map("lock_date") @db.Date
-  createdAt         DateTime       @default(now()) @map("created_at")
-  updatedAt         DateTime       @updatedAt @map("updated_at")
-  managedFacilities Facility[]     @relation("FacilityManager")
-  updatedSettings   AppSetting[]   @relation("AppSettingUpdatedBy")
-  failedLoginCount  Int            @default(0) @map("failed_login_count")
-  lockedAt          DateTime?      @map("locked_at") @db.Timestamptz
+  employmentType    EmploymentType   @default(full_time) @map("employment_type")
+  facilityId        String           @map("facility_id") @db.Uuid
+  facility          Facility         @relation("FacilityMembers", fields: [facilityId], references: [id])
+  status            UserStatus       @default(active)
+  lockDate          DateTime?        @map("lock_date") @db.Date
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
+  managedFacilities Facility[]       @relation("FacilityManager")
+  updatedSettings   AppSetting[]     @relation("AppSettingUpdatedBy")
+  failedLoginCount  Int              @default(0) @map("failed_login_count")
+  lockedAt          DateTime?        @map("locked_at") @db.Timestamptz
   /// 'too_many_failures' | 'admin' (LOCK_REASONS in @shisetsu/shared).
-  lockReason        String?        @map("lock_reason")
-  lastLoginAt       DateTime?      @map("last_login_at") @db.Timestamptz
+  lockReason        String?          @map("lock_reason")
+  lastLoginAt       DateTime?        @map("last_login_at") @db.Timestamptz
+  /// Personal opt-in to two-step verification (switched on in S-18, later ticket).
+  twoFactorEnabled  Boolean          @default(false) @map("two_factor_enabled")
   sessions          UserSession[]
-  auditActed        AuditLog[]     @relation("AuditActor")
-  auditTargeted     AuditLog[]     @relation("AuditTarget")
+  loginChallenges   LoginChallenge[]
+  trustedDevices    TrustedDevice[]
+  auditActed        AuditLog[]       @relation("AuditActor")
+  auditTargeted     AuditLog[]       @relation("AuditTarget")
 
   @@map("users")
 }
@@ -123,6 +127,47 @@ model UserSession {
 
   @@index([userId])
   @@map("user_sessions")
+}
+
+/// Pending two-step verification after a right password. `token_hash` is the SHA-256 of the
+/// challengeId given to the app; `code_hash` is HMAC-SHA256(code) keyed with this row's random
+/// `code_salt`. Neither the challengeId nor the code is stored in clear.
+model LoginChallenge {
+  id          String    @id @default(uuid()) @db.Uuid
+  tokenHash   String    @unique @map("token_hash")
+  userId      String    @map("user_id") @db.Uuid
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash    String    @map("code_hash")
+  codeSalt    String    @map("code_salt")
+  attempts    Int       @default(0)
+  resendCount Int       @default(0) @map("resend_count")
+  lastSentAt  DateTime  @map("last_sent_at") @db.Timestamptz
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz
+  consumedAt  DateTime? @map("consumed_at") @db.Timestamptz
+  device      String?
+  ip          String?
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([userId])
+  @@map("login_challenges")
+}
+
+/// Device remembered after a verified code: skips the code until `expires_at` (creation + 30
+/// days, never extended). Only the SHA-256 of the token is stored.
+model TrustedDevice {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique @map("token_hash")
+  device     String?
+  ip         String?
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  lastUsedAt DateTime  @default(now()) @map("last_used_at") @db.Timestamptz
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz
+
+  @@index([userId])
+  @@map("trusted_devices")
 }
 
 /// Append-only audit trail (a trigger in the migration rejects UPDATE).

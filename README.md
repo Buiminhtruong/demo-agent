@@ -63,7 +63,7 @@ Mật khẩu tài khoản test là giá trị `SEED_TEST_PASSWORD` trong `backen
 
 - Bảng quyền (9 quyền × 4 vai trò, phạm vi `all` / `region` / `facility` / `none` / `toggle`) nằm ở `shared/src/permissions/permission-matrix.ts` — một nguồn cho máy chủ và màn A-06. Nhãn tiếng Nhật của từng quyền ở `frontend/src/i18n/locales/ja.json` (`permissions.actions.*`, lấy bằng `permissionLabel()`).
 - Máy chủ **từ chối mặc định**: guard toàn cục (`backend/src/permissions/`) chặn mọi route không gắn `@Public()` khi chưa xác thực (401 `UNAUTHORIZED`). Route quản trị gắn `@RequirePermission('...')` (thiếu quyền → 403 `FORBIDDEN`). Kiểm theo đối tượng cụ thể (khu vực / cơ sở) thì service của tính năng gọi `PermissionsService.can(user, action, target)`.
-- Chỉ `GET /health` và `POST /auth/login` là `@Public()`. Danh tính người gọi chỉ lấy từ phiên đăng nhập (`Authorization: Bearer <token>`), không bao giờ từ header tự khai báo.
+- Chỉ `GET /health`, `POST /auth/login`, `POST /auth/mfa/verify` và `POST /auth/mfa/resend` là `@Public()`. Danh tính người gọi chỉ lấy từ phiên đăng nhập (`Authorization: Bearer <token>`), không bao giờ từ header tự khai báo.
 - **Phạm vi khu vực / cơ sở** (`ScopeService` trong `backend/src/permissions/`): `facilityWhere(user, action)` trả bộ lọc Prisma theo cơ sở để lọc danh sách ngay trong câu truy vấn (`all` → mọi cơ sở, `region` → cơ sở cùng khu vực, `facility`/`toggle` → cơ sở mình; không có quyền → `null`); `assertCan(user, action, { facilityId })` kiểm một đối tượng (nhân viên, nhóm, bài...). Thiếu khu vực/cơ sở, vai trò lạ → không có quyền.
 - Đối tượng ngoài phạm vi → 404 `NOT_FOUND` (không lộ là có tồn tại); không có quyền đó ở đâu cả → 403 `FORBIDDEN`; thao tác không hợp lệ → 400 `VALIDATION`.
 - Quản trị nhân viên (`UsersService.listForAdmin` / `getForAdmin` / `setLocked`, chưa có API HTTP — màn A-03/A-04 sẽ gọi): 本社 thấy toàn bộ, quản trị khu vực chỉ khu vực mình (không thấy 本社), trưởng cơ sở chỉ cơ sở mình; danh sách tối đa 50 người/trang. Không tự khóa mình (`SELF_LOCK`), không khóa người có vai trò bằng/cao hơn mình (trừ 本社), không khóa/mở khóa người đã nghỉ (`RETIRED`).
@@ -97,6 +97,23 @@ API:
 - Nhật ký đăng nhập sai với mã không tồn tại lưu nguyên mã đã gõ (tối đa 64 ký tự).
 - `POST /auth/logout` (gửi kèm `Authorization: Bearer <token>`) → 204, thu hồi phiên hiện tại.
 - `POST /users/:id/force-logout` (quản trị trong phạm vi của mình) → 204, mọi máy của người đó nhận 401 ở request kế tiếp.
+
+### Xác thực 2 bước qua email
+
+Auth0 chỉ kiểm mật khẩu; mã 6 số do backend tự tạo và gửi email (hết hạn sau 10 phút, sai 5 lần thì phải đăng nhập lại).
+
+- Ai phải nhập mã: vai trò khác `staff` khi cài đặt `two_factor_admin_required` bật (mặc định bật); người tự bật 2 bước; mọi người khi `two_factor_staff_required` bật (mặc định tắt). Cần mã mà không có email → 403 `MFA_UNAVAILABLE` (nhờ quản trị).
+- `POST /auth/login` có thể trả `{ mfaRequired: true, challengeId, maskedEmail, expiresAt, resendAvailableAt }` (chưa có token). Gửi kèm `trustedDeviceToken` của máy đã ghi nhớ thì vào thẳng.
+- `POST /auth/mfa/verify` (`{ challengeId, code, rememberDevice?, device? }`) → phiên như đăng nhập; `rememberDevice: true` trả thêm `trustedDeviceToken` (30 ngày, không gia hạn). Sai mã → 401 `MFA_CODE_INVALID`; hết hạn / đã dùng / sai đủ 5 lần → 401 `MFA_CHALLENGE_EXPIRED`.
+- `POST /auth/mfa/resend` (`{ challengeId }`) → gửi mã mới (mã cũ hết hiệu lực); chưa đủ 60 giây → 429 `MFA_RESEND_TOO_SOON` (`details.resendAvailableAt`); tối đa 5 lần gửi lại.
+- Khóa tài khoản (sai mật khẩu hoặc quản trị khóa) thì quên mọi máy đã ghi nhớ; buộc đăng xuất thì không.
+- Gửi email lỗi → 503 `SERVICE_UNAVAILABLE`, phải đăng nhập lại.
+
+Biến email trong `backend/.env` (chỉ ghi tên): `MAIL_SMTP_HOST` (mặc định `localhost`), `MAIL_SMTP_PORT` (mặc định 1025), `MAIL_SMTP_SECURE` (`true` cho cổng 465, mặc định `false`), `MAIL_SMTP_USER` + `MAIL_SMTP_PASS` (điền cả hai hoặc bỏ trống cả hai), `MAIL_FROM` (mặc định `no-reply@shisetsu.local`).
+
+- Máy dev: `docker compose up -d` bật thêm Mailpit; xem mail đã gửi ở <http://localhost:8025> (không cần điền biến nào).
+- Môi trường thật: SMTP của Amazon SES (vùng Tokyo, vd host `email-smtp.ap-northeast-1.amazonaws.com`), tài khoản SMTP tạo trong SES, `MAIL_FROM` là địa chỉ/tên miền đã xác minh trong SES.
+- Nội dung email (tiếng Nhật, kèm bản tiếng Việt) ở `shared/src/i18n/email-texts.json`, có trong danh sách duyệt câu chữ (`npm run i18n:list`, nhóm "メール / Email").
 
 ## Ngôn ngữ giao diện (i18n)
 
