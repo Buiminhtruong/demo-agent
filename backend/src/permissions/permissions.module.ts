@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { AuditModule } from '../audit/audit.module';
 import { SessionCurrentUserResolver } from '../auth/session-current-user.resolver';
 import { SessionsModule } from '../auth/sessions.module';
 import { CURRENT_USER_RESOLVER } from './current-user';
@@ -16,7 +17,7 @@ import { SettingsService } from './settings.service';
  * guard blocks users who must change a temporary password first.
  */
 @Module({
-  imports: [SessionsModule],
+  imports: [AuditModule, SessionsModule],
   controllers: [PermissionsController],
   providers: [
     PermissionsService,

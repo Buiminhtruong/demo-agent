@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Put } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Put, Req } from '@nestjs/common';
 import {
   EffectivePermissions,
   PERMISSION_MATRIX,
@@ -6,6 +6,9 @@ import {
   Role,
   staffGroupSettingSchema,
 } from '@shisetsu/shared';
+import type { Request } from 'express';
+import { requestContextOf } from '../auth/auth.controller';
+import { deviceOf } from '../auth/auth.service';
 import type { AuthUser } from './current-user';
 import { CurrentUser, RequirePermission } from './decorators';
 import { PermissionsService } from './permissions.service';
@@ -18,7 +21,7 @@ export class PermissionsController {
     private readonly settings: SettingsService,
   ) {}
 
-  /** Quyền thực tế của người đang gọi (app dùng để ẩn/hiện chức năng). */
+  /** Effective permissions of the caller (the app uses them to show or hide features). */
   @Get('me/permissions')
   async mine(
     @CurrentUser() user: AuthUser,
@@ -26,7 +29,7 @@ export class PermissionsController {
     return { role: user.role, permissions: await this.permissions.effectiveFor(user) };
   }
 
-  /** Màn A-06: bảng quyền + trạng thái công tắc (3 vai trò quản trị). Nhãn hiển thị do frontend lấy từ ja.json. */
+  /** Screen A-06: permission matrix + switch state (3 admin roles). Labels come from ja.json in the frontend. */
   @Get('admin/permissions')
   @RequirePermission('account.manage')
   async matrix() {
@@ -37,19 +40,24 @@ export class PermissionsController {
     };
   }
 
-  /** Đổi công tắc "cho phép nhân viên tạo nhóm" (chỉ hq_admin). */
+  /** Changes the "staff may create groups" switch (hq_admin only); the change is audit-logged. */
   @Put('admin/settings/staff-group-creation')
   @RequirePermission('system.manage')
   async setStaffGroupCreation(
     @Body() body: unknown,
     @CurrentUser() user: AuthUser,
+    @Req() req: Request,
   ): Promise<{ staffCanCreateGroup: boolean }> {
     const parsed = staffGroupSettingSchema.safeParse(body);
     if (!parsed.success) {
       const fields = parsed.error.issues.map((i) => `${i.path.join('.') || '(root)'} (${i.code})`);
       throw new BadRequestException(`Invalid fields: ${fields.join(', ')}`);
     }
-    const enabled = await this.settings.setStaffCanCreateGroup(parsed.data.enabled, user);
+    const ctx = requestContextOf(req);
+    const enabled = await this.settings.setStaffCanCreateGroup(parsed.data.enabled, user, {
+      ip: ctx.ip,
+      device: deviceOf(undefined, ctx.userAgent),
+    });
     return { staffCanCreateGroup: enabled };
   }
 }

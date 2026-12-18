@@ -1,39 +1,56 @@
+import type { AuditService } from '../audit/audit.service';
 import type { PrismaService } from '../common/prisma/prisma.service';
 import type { AuthUser } from './current-user';
 import { SettingsService } from './settings.service';
 
 const hq: AuthUser = { id: 'u-hq', role: 'hq_admin', facilityId: 'hq-fac', regionId: null };
+const ctx = { ip: '203.0.113.20', device: 'Chrome on Windows' };
 
 function setup(row: unknown, rows: unknown[] = []) {
   const findUnique = jest.fn().mockResolvedValue(row);
   const findMany = jest.fn().mockResolvedValue(rows);
   const upsert = jest.fn().mockResolvedValue({});
-  const prisma = { appSetting: { findUnique, findMany, upsert } } as unknown as PrismaService;
-  return { service: new SettingsService(prisma), findUnique, findMany, upsert };
+  const tx = { appSetting: { findUnique, upsert } };
+  const $transaction = jest.fn((fn: (t: typeof tx) => Promise<unknown>) => fn(tx));
+  const prisma = {
+    appSetting: { findUnique, findMany, upsert },
+    $transaction,
+  } as unknown as PrismaService;
+  const record = jest.fn().mockResolvedValue(undefined);
+  const audit = { record } as unknown as AuditService;
+  return {
+    service: new SettingsService(prisma, audit),
+    findUnique,
+    findMany,
+    upsert,
+    record,
+    tx,
+    $transaction,
+  };
 }
 
 describe('SettingsService.getStaffCanCreateGroup', () => {
-  it('chưa có dòng → false (mặc định TẮT)', async () => {
+  it('no row → false (default OFF)', async () => {
     const { service, findUnique } = setup(null);
     expect(await service.getStaffCanCreateGroup()).toBe(false);
     expect(findUnique).toHaveBeenCalledWith({ where: { key: 'staff_can_create_group' } });
   });
 
-  it.each([true, false])('dòng { enabled: %s } → %s', async (enabled) => {
+  it.each([true, false])('row { enabled: %s } → %s', async (enabled) => {
     const { service } = setup({ key: 'staff_can_create_group', value: { enabled } });
     expect(await service.getStaffCanCreateGroup()).toBe(enabled);
   });
 
   it.each([
-    ['chuỗi "true"', { enabled: 'true' }],
-    ['số 1', { enabled: 1 }],
-    ['true trần', true],
-  ])('giá trị hỏng trong DB (%s) → false (an toàn: coi như tắt)', async (_label, value) => {
+    ['string "true"', { enabled: 'true' }],
+    ['number 1', { enabled: 1 }],
+    ['bare true', true],
+  ])('invalid stored value (%s) → false (safe: treated as OFF)', async (_label, value) => {
     const { service } = setup({ key: 'staff_can_create_group', value });
     expect(await service.getStaffCanCreateGroup()).toBe(false);
   });
 
-  it('đọc DB mỗi lần gọi (không cache)', async () => {
+  it('reads the database on every call (no cache)', async () => {
     const { service, findUnique } = setup(null);
     await service.getStaffCanCreateGroup();
     await service.getStaffCanCreateGroup();
@@ -117,13 +134,56 @@ describe('SettingsService.getTwoFactorPolicy', () => {
 });
 
 describe('SettingsService.setStaffCanCreateGroup', () => {
-  it('upsert { enabled } kèm người đổi, trả giá trị mới', async () => {
+  it('upserts { enabled } with who changed it and returns the new value', async () => {
     const { service, upsert } = setup(null);
-    expect(await service.setStaffCanCreateGroup(true, hq)).toBe(true);
+    expect(await service.setStaffCanCreateGroup(true, hq, ctx)).toBe(true);
     expect(upsert).toHaveBeenCalledWith({
       where: { key: 'staff_can_create_group' },
       create: { key: 'staff_can_create_group', value: { enabled: true }, updatedById: 'u-hq' },
       update: { value: { enabled: true }, updatedById: 'u-hq' },
     });
+  });
+
+  it('records setting_changed with the old and new value, in the same transaction', async () => {
+    const { service, record, tx, $transaction } = setup({
+      key: 'staff_can_create_group',
+      value: { enabled: true },
+    });
+    await service.setStaffCanCreateGroup(false, hq, ctx);
+    expect($transaction).toHaveBeenCalledTimes(1);
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(record).toHaveBeenCalledWith(
+      {
+        action: 'setting_changed',
+        actorUserId: 'u-hq',
+        facilityId: 'hq-fac',
+        ip: '203.0.113.20',
+        device: 'Chrome on Windows',
+        details: { setting: 'staff_can_create_group', oldValue: true, newValue: false },
+      },
+      tx,
+    );
+  });
+
+  it('old value is false (the default) when there was no row yet', async () => {
+    const { service, record } = setup(null);
+    await service.setStaffCanCreateGroup(true, hq, ctx);
+    expect(record.mock.calls[0][0].details).toEqual({
+      setting: 'staff_can_create_group',
+      oldValue: false,
+      newValue: true,
+    });
+  });
+
+  it('reads the old value before writing the new one', async () => {
+    const { service, findUnique, upsert } = setup(null);
+    await service.setStaffCanCreateGroup(true, hq, ctx);
+    expect(findUnique.mock.invocationCallOrder[0]).toBeLessThan(upsert.mock.invocationCallOrder[0]);
+  });
+
+  it('fails as a whole when the audit row cannot be written', async () => {
+    const { service, record } = setup(null);
+    record.mockRejectedValue(new Error('audit down'));
+    await expect(service.setStaffCanCreateGroup(true, hq, ctx)).rejects.toThrow('audit down');
   });
 });
