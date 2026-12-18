@@ -1,4 +1,4 @@
-import { ERROR_CODES, PASSWORD_MIN_KINDS, PASSWORD_MIN_LENGTH } from '@shisetsu/shared';
+import { ERROR_CODES } from '@shisetsu/shared';
 import { Redirect, router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, View, type TextInputInstance } from 'react-native';
@@ -66,7 +66,10 @@ export default function ChangePasswordScreen() {
   const [messageKey, setMessageKey] = useState<string | null>(null);
   /** Shown after a wrong current password: more tries lock the account. */
   const [lockWarning, setLockWarning] = useState(false);
-  /** Server refused the new password (PASSWORD_TOO_WEAK): dark toast until the next edit. */
+  /**
+   * Server refused the new password (PASSWORD_TOO_WEAK) although the local rules pass
+   * (guessable or reused): dark toast until the next edit.
+   */
   const [weakToast, setWeakToast] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   // A ref, not state: a second press before re-render must not send a second request.
@@ -114,7 +117,11 @@ export default function ChangePasswordScreen() {
       if (code === ERROR_CODES.PASSWORD_TOO_WEAK) {
         setWeakToast(true);
       } else if (code && field) {
-        setFieldErrors({ [field]: t(`errors.${code}`) });
+        const text =
+          forced && code === ERROR_CODES.CURRENT_PASSWORD_INVALID
+            ? t('auth.changePassword.temporaryInvalid')
+            : t(`errors.${code}`);
+        setFieldErrors({ [field]: text });
         if (field === 'currentPassword') {
           setLockWarning(true);
           setCurrentPassword('');
@@ -144,9 +151,7 @@ export default function ChangePasswordScreen() {
       </Text>
     </View>
   );
-  const toast = weakToast
-    ? t('auth.changePassword.tooWeakToast', { min: PASSWORD_MIN_LENGTH, kinds: PASSWORD_MIN_KINDS })
-    : null;
+  const toast = weakToast ? t('auth.password.rejectedByServer') : null;
 
   return (
     <AuthLayout header={header} overlay={<Toast text={toast} />}>
@@ -218,7 +223,13 @@ export default function ChangePasswordScreen() {
       </View>
       {lockWarning ? (
         <View testID="lock-warning" style={styles.lockWarning}>
-          <Text style={styles.lockWarningText}>{t('auth.changePassword.lockWarning')}</Text>
+          <Text style={styles.lockWarningText}>
+            {t(
+              forced
+                ? 'auth.changePassword.lockWarningTemporary'
+                : 'auth.changePassword.lockWarning',
+            )}
+          </Text>
         </View>
       ) : null}
       <View style={styles.linkRow}>

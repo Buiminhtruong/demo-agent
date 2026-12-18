@@ -44,8 +44,8 @@ const T = {
   ruleKinds: (n: number) => `英小文字・英大文字・数字・記号のうち3種類以上（現在 ${n} 種類）`,
   match: '✓ 一致',
   mismatch: '新しいパスワードが一致しません。',
-  tooWeak:
-    'このパスワードは使用できません。8文字以上で、英小文字・英大文字・数字・記号のうち3種類以上を含めてください。過去に使ったパスワードや推測されやすいパスワードも使用できません。',
+  rejected:
+    'このパスワードは使用できません。推測されやすいものや以前使ったものではない、別のパスワードを入力してください。',
   invalidTitle: 'リンクが無効です',
   invalidText:
     'リンクの有効期限（60分）が切れたか、すでに使用されたか、アカウントが利用できません。',
@@ -293,7 +293,7 @@ describe('S-03b set a new password (link of the reset email)', () => {
 
     await fill(GOOD, GOOD);
 
-    expect(await screen.findByText(T.tooWeak)).toBeTruthy();
+    expect(await screen.findByText(T.rejected)).toHaveStyle({ color: colors.error });
     expect(screen.getByLabelText(T.newPassword)).toBeTruthy();
   });
 

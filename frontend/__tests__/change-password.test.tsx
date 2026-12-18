@@ -50,10 +50,14 @@ const T = {
   ruleKinds: (n: number) => `英小文字・英大文字・数字・記号のうち3種類以上（現在 ${n} 種類）`,
   match: '✓ 一致',
   mismatch: '新しいパスワードが一致しません。',
-  tooWeakToast: 'パスワードの強度が足りません（8文字以上、3種類以上）',
+  rejected:
+    'このパスワードは使用できません。推測されやすいものや以前使ったものではない、別のパスワードを入力してください。',
   same: '新しいパスワードが現在のパスワードと同じです。別のパスワードを入力してください。',
   currentInvalid: '現在のパスワードが正しくありません。',
+  temporaryInvalid: '仮パスワードが正しくありません。',
   lockWarning:
+    '仮パスワードを誤って入力すると、ログイン失敗として数えられます。規定回数を超えるとアカウントがロックされます。',
+  lockWarningCurrent:
     '現在のパスワードを誤って入力すると、ログイン失敗として数えられます。規定回数を超えるとアカウントがロックされます。',
   success: 'パスワードを変更しました。',
   tempExpired:
@@ -195,7 +199,8 @@ describe('S-18a forced password change screen (temporary password)', () => {
 
     await fill('wrong-temp', GOOD, GOOD);
 
-    expect(await screen.findByText(T.currentInvalid)).toHaveStyle({ color: colors.error });
+    expect(await screen.findByText(T.temporaryInvalid)).toHaveStyle({ color: colors.error });
+    expect(screen.queryByText(T.currentInvalid)).toBeNull();
     expect(screen.getByLabelText(T.temporary)).toHaveStyle({ borderColor: colors.error });
     expect(screen.getByLabelText(T.temporary).props.value).toBe('');
     expect(screen.getByLabelText(T.newPassword).props.value).toBe(GOOD);
@@ -258,7 +263,7 @@ describe('S-18a forced password change screen (temporary password)', () => {
     await fill(TEMP, GOOD, GOOD);
 
     const toast = await screen.findByTestId('toast');
-    expect(toast).toHaveTextContent(T.tooWeakToast);
+    expect(toast).toHaveTextContent(T.rejected);
     expect(toast).toHaveStyle({ backgroundColor: colors.toastBackground, position: 'absolute' });
     expect(screen).toHavePathname('/change-password');
 
@@ -341,6 +346,21 @@ describe('S-18a forced password change screen (temporary password)', () => {
     await renderRouter(appRoutes, { initialUrl: '/change-password' });
 
     await waitFor(() => expect(screen).toHavePathname('/login'));
+  });
+
+  it('normal session, wrong current password → current-password wording in the error and lock warning', async () => {
+    changeMock.mockRejectedValue(new ApiRequestError('CURRENT_PASSWORD_INVALID', 'x', 400));
+    await storage.saveSession(staffSession);
+    await renderRouter(appRoutes, { initialUrl: '/change-password' });
+    await fireEvent.changeText(await screen.findByLabelText(T.current), 'wrong-old');
+    await fireEvent.changeText(screen.getByLabelText(T.newPassword), GOOD);
+    await fireEvent.changeText(screen.getByLabelText(T.confirmPassword), GOOD);
+
+    await fireEvent.press(screen.getByRole('button', { name: T.submit }));
+
+    expect(await screen.findByText(T.currentInvalid)).toBeTruthy();
+    expect(screen.getByText(T.lockWarningCurrent)).toBeTruthy();
+    expect(screen.queryByText(T.temporaryInvalid)).toBeNull();
   });
 
   it('normal session may open it (later S-18): current-password label, no notice, plain button', async () => {

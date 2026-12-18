@@ -179,7 +179,9 @@
       "temporaryPassword": "Mật khẩu tạm",
       "submitAndContinue": "Đổi mật khẩu và tiếp tục",
       "lockWarning": "Nhập sai mật khẩu hiện tại được tính như đăng nhập sai. Sai quá số lần quy định, tài khoản sẽ bị khóa.",
-      "tooWeakToast": "Mật khẩu chưa đủ mạnh ({min} ký tự trở lên, gồm ít nhất {kinds} loại)"
+      "tooWeakToast": "Mật khẩu chưa đủ mạnh ({min} ký tự trở lên, gồm ít nhất {kinds} loại)",
+      "temporaryInvalid": "Mật khẩu tạm không đúng.",
+      "lockWarningTemporary": "Nhập sai mật khẩu tạm được tính như đăng nhập sai. Sai quá số lần quy định, tài khoản sẽ bị khóa."
     },
     "setNewPassword": {
       "title": "Đặt mật khẩu mới",
@@ -200,7 +202,8 @@
       "kindUpper": "chữ hoa",
       "kindDigit": "số",
       "kindSymbol": "ký hiệu",
-      "match": "✓ Khớp"
+      "match": "✓ Khớp",
+      "rejectedByServer": "Không dùng được mật khẩu này. Hãy chọn mật khẩu khác, không dễ đoán và chưa từng dùng."
     }
   },
   "chat": {

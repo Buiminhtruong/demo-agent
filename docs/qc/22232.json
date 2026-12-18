@@ -240,6 +240,25 @@
       ],
       "expected": "Về màn đăng nhập, ô trống; bấm Back của trình duyệt không quay lại màn nhập mã cũ",
       "auto": "frontend/__tests__/verify.test.tsx"
+    },
+    {
+      "id": "TC-22232-13",
+      "title": "Tải lại trang đặt mật khẩu mới (link mất mã)",
+      "ac": [
+        "AC-3"
+      ],
+      "type": "State",
+      "priority": "Low",
+      "precondition": "Có email đặt lại còn hạn (làm TC-22232-03 trước).",
+      "steps": [
+        "Mở link trong email",
+        "Bấm tải lại trang (F5) của trình duyệt"
+      ],
+      "expected": [
+        "Hiện màn có vòng tròn đỏ dấu \"!\", câu \"メールに記載されたリンクをもう一度開いてください。\" (Hãy mở lại link trong email); không còn ô nhập mật khẩu",
+        "Có button \"リンクを再送信\" (Gửi lại link) mở màn Quên mật khẩu, và link \"ログイン画面に戻る\" (Về màn hình đăng nhập) về màn đăng nhập"
+      ],
+      "auto": "frontend/__tests__/reset-password.test.tsx"
     }
   ]
 }

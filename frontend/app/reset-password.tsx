@@ -76,7 +76,8 @@ export default function ResetPasswordScreen() {
       if (err instanceof ApiRequestError && err.code === ERROR_CODES.RESET_TOKEN_INVALID) {
         setStep('invalid');
       } else if (err instanceof ApiRequestError && err.code === ERROR_CODES.PASSWORD_TOO_WEAK) {
-        setFieldErrors({ newPassword: t('errors.PASSWORD_TOO_WEAK') });
+        // Local rules already pass here: the server refused a guessable or reused password.
+        setFieldErrors({ newPassword: t('auth.password.rejectedByServer') });
       } else {
         setMessageKey(errorMessageKey(err));
       }
