@@ -1,0 +1,125 @@
+{
+  "ticket": 22231,
+  "title": "Màn đăng nhập và 2 bước",
+  "url": "http://redmine-ureru.jv-it.com.vn/issues/22231",
+  "parent": { "ticket": 22222, "title": "P1 Nền tảng" },
+  "accounts": ["T-STAFF-01 — nhân viên, chưa bật 2 bước", "T-FAC-01 — trưởng cơ sở, bắt buộc 2 bước, có email"],
+  "criteria": [
+    { "id": "AC-1", "text": "Màn S-01, S-02 hiển thị đúng UI, chữ tiếng Nhật, trên điện thoại và web." },
+    { "id": "AC-2", "text": "Nhập sai hiện thông báo lỗi dễ hiểu; tài khoản bị khóa hiện câu báo khóa." },
+    { "id": "AC-3", "text": "Email ở S-02 được che một phần." }
+  ],
+  "cases": [
+    {
+      "id": "TC-22231-01", "title": "Màn đăng nhập đúng bản UI trên điện thoại", "ac": ["AC-1"],
+      "type": "UI", "priority": "Medium",
+      "precondition": "Chưa login. Mở app (hoặc trình duyệt điện thoại, rộng 375px).",
+      "steps": ["Mở app"],
+      "expected": [
+        "Có logo, tên app, dòng mô tả, ô \"職員番号\" (Mã nhân viên), ô \"パスワード\" (Mật khẩu), button \"ログイン\" (Đăng nhập), link \"パスワードをお忘れの方\" (Quên mật khẩu)",
+        "Dòng cấm dùng việc riêng ở cuối màn hình",
+        "Mật khẩu gõ vào hiện dạng dấu chấm"
+      ],
+      "auto": "frontend/__tests__/login.test.tsx"
+    },
+    {
+      "id": "TC-22231-02", "title": "Màn đăng nhập trên web PC nằm giữa màn hình", "ac": ["AC-1"],
+      "type": "UI", "priority": "Low",
+      "precondition": "Chưa login. Chrome trên máy tính, cửa sổ rộng 1280px.",
+      "steps": ["Mở trang web"],
+      "expected": "Khung đăng nhập nằm giữa màn hình, không giãn hết chiều ngang, chữ tiếng Nhật giống trên điện thoại",
+      "auto": false
+    },
+    {
+      "id": "TC-22231-03", "title": "Nhân viên login thành công", "ac": ["AC-1"],
+      "type": "Happy path", "priority": "High",
+      "steps": ["Nhập mã T-STAFF-01 và mật khẩu đúng", "Bấm \"ログイン\""],
+      "expected": "Vào màn hình chính của app, không hỏi mã xác nhận",
+      "tech": "POST /auth/login trả token",
+      "auto": "frontend/__tests__/login.test.tsx"
+    },
+    {
+      "id": "TC-22231-04", "title": "Để trống mã nhân viên hoặc mật khẩu", "ac": ["AC-2"],
+      "type": "Empty input", "priority": "Medium",
+      "steps": ["Để trống cả 2 ô", "Bấm \"ログイン\""],
+      "expected": "Hiện báo lỗi dưới ô còn trống, vẫn ở màn đăng nhập",
+      "auto": "frontend/__tests__/login.test.tsx"
+    },
+    {
+      "id": "TC-22231-05", "title": "Sai mật khẩu", "ac": ["AC-2"],
+      "type": "Invalid input", "priority": "High",
+      "steps": ["Nhập mã T-STAFF-01 và mật khẩu sai", "Bấm \"ログイン\""],
+      "expected": [
+        "Hiện dòng đỏ \"職員番号またはパスワードが正しくありません。\" (Mã nhân viên hoặc mật khẩu không đúng)",
+        "Ô mật khẩu bị xoá, mã nhân viên vẫn giữ"
+      ],
+      "tech": "401 INVALID_CREDENTIALS",
+      "auto": "frontend/__tests__/login.test.tsx"
+    },
+    {
+      "id": "TC-22231-06", "title": "Tài khoản bị khóa sau nhiều lần sai", "ac": ["AC-2"],
+      "type": "State", "priority": "High",
+      "precondition": "Dùng tài khoản thử khác T-STAFF-01 nếu có (tài khoản sẽ bị khóa, cần quản trị mở lại).",
+      "steps": ["Nhập sai mật khẩu 5 lần liền", "Lần thứ 6 nhập mật khẩu đúng, bấm \"ログイン\""],
+      "expected": "Hiện câu báo tài khoản bị khóa, nhờ trưởng cơ sở liên hệ; không vào được app",
+      "tech": "403 ACCOUNT_LOCKED",
+      "auto": "frontend/__tests__/login.test.tsx"
+    },
+    {
+      "id": "TC-22231-07", "title": "Trưởng cơ sở thấy màn mã xác nhận, email bị che", "ac": ["AC-1", "AC-3"],
+      "type": "Happy path", "priority": "High",
+      "precondition": "Email mã xác nhận của tài khoản test không gửi ra hộp thư thật: đọc ở hộp thư test của trang test (link ghi ở mục Môi trường test cho QC, làm ở #22234). Chưa có hộp thư test → ghi Pending.",
+      "steps": ["Nhập mã T-FAC-01 và mật khẩu đúng", "Bấm \"ログイン\""],
+      "expected": [
+        "Sang màn \"確認コードを入力\" (Nhập mã xác nhận) có 6 ô số, ô tích \"この端末を30日間記憶する\" đã tích sẵn, button \"確認\", link \"コードを再送信\"",
+        "Email hiện dạng che một phần (chỉ thấy chữ đầu và tên miền, vd k***@...)",
+        "Email chứa mã 6 số được gửi tới hộp thư của tài khoản"
+      ],
+      "auto": "frontend/__tests__/verify.test.tsx"
+    },
+    {
+      "id": "TC-22231-08", "title": "Nhập đúng mã 6 số thì vào app", "ac": ["AC-1"],
+      "type": "Happy path", "priority": "High",
+      "precondition": "Làm TC-22231-07 trước.",
+      "steps": ["Nhập 6 số trong email", "Bấm \"確認\""],
+      "expected": "Vào màn hình chính của app",
+      "auto": "frontend/__tests__/verify.test.tsx"
+    },
+    {
+      "id": "TC-22231-09", "title": "Nhập sai mã", "ac": ["AC-2"],
+      "type": "Invalid input", "priority": "High",
+      "precondition": "Làm TC-22231-07 trước.",
+      "steps": ["Nhập 6 số bất kỳ khác mã trong email", "Bấm \"確認\""],
+      "expected": "Hiện dòng đỏ \"確認コードが正しくないか、有効期限が切れています。\" (Mã không đúng hoặc đã hết hạn), 6 ô được xoá trống",
+      "tech": "401 MFA_CODE_INVALID",
+      "auto": "frontend/__tests__/verify.test.tsx"
+    },
+    {
+      "id": "TC-22231-10", "title": "Chưa đủ 6 số thì chưa bấm được xác nhận", "ac": ["AC-2"],
+      "type": "Boundary", "priority": "Medium",
+      "precondition": "Làm TC-22231-07 trước.",
+      "steps": ["Nhập 5 số"],
+      "expected": "Button \"確認\" mờ, bấm không có tác dụng; nhập đủ 6 số thì button sáng lên",
+      "auto": "frontend/__tests__/verify.test.tsx"
+    },
+    {
+      "id": "TC-22231-11", "title": "Gửi lại mã", "ac": ["AC-1"],
+      "type": "Date/time", "priority": "Medium",
+      "precondition": "Làm TC-22231-07 trước.",
+      "steps": ["Bấm ngay \"コードを再送信\"", "Chờ 60 giây rồi bấm lại"],
+      "expected": [
+        "Trong 60 giây đầu link chưa bấm được",
+        "Sau 60 giây bấm được, hiện \"確認コードを再送信しました。\" (Đã gửi lại mã), email mới tới; mã cũ không dùng được nữa"
+      ],
+      "auto": "frontend/__tests__/verify.test.tsx"
+    },
+    {
+      "id": "TC-22231-12", "title": "Ghi nhớ thiết bị thì lần sau không hỏi mã", "ac": ["AC-1"],
+      "type": "State", "priority": "Medium",
+      "precondition": "Làm TC-22231-08 với ô ghi nhớ đang tích.",
+      "steps": ["Đăng xuất", "Login lại T-FAC-01 trên cùng máy, cùng trình duyệt"],
+      "expected": "Vào thẳng app, không hỏi mã xác nhận",
+      "auto": "frontend/__tests__/verify.test.tsx"
+    }
+  ]
+}
