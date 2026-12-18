@@ -1,8 +1,9 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
-import { ApiRequestError, getHealth, login } from '../src/api/client';
+import { ApiRequestError, confirmPasswordReset, getHealth, login } from '../src/api/client';
 import type { createMemoryStorage } from '../src/auth/memory-storage';
 import { authStorage } from '../src/auth/storage';
+import { colors } from '../src/ui/theme';
 import { appRoutes, challengeFor, staffSession } from '../test-utils/auth-app';
 
 jest.mock('../src/api/client', () => {
@@ -14,6 +15,7 @@ jest.mock('../src/api/client', () => {
     verifyMfa: jest.fn(),
     resendMfa: jest.fn(),
     logout: jest.fn(),
+    confirmPasswordReset: jest.fn(),
   };
 });
 
@@ -27,6 +29,7 @@ jest.mock('../src/auth/storage', () => {
 jest.setTimeout(30_000);
 
 const loginMock = login as jest.MockedFunction<typeof login>;
+const confirmMock = confirmPasswordReset as jest.MockedFunction<typeof confirmPasswordReset>;
 const getHealthMock = getHealth as jest.MockedFunction<typeof getHealth>;
 const storage = authStorage as ReturnType<typeof createMemoryStorage>;
 
@@ -47,6 +50,7 @@ const T = {
   network: '通信エラーが発生しました。ネットワーク接続をご確認ください。',
   tempExpired:
     '仮パスワードの有効期限が切れています。施設長に仮パスワードの再発行を依頼してください。',
+  resetDone: 'パスワードを再設定しました。ログインしてください。',
 };
 
 async function openLogin() {
@@ -63,7 +67,7 @@ async function fillAndSubmit(code: string, password: string) {
 describe('S-01 login screen', () => {
   beforeEach(() => {
     // mockReset (not clear) also drops queued mockResolvedValueOnce values of a failed test.
-    for (const m of [loginMock, getHealthMock]) m.mockReset();
+    for (const m of [loginMock, getHealthMock, confirmMock]) m.mockReset();
     storage.reset();
     getHealthMock.mockResolvedValue({ status: 'ok', db: 'up' });
   });
@@ -261,6 +265,28 @@ describe('S-01 login screen', () => {
 
     await waitFor(() => expect(screen).toHavePathname('/forgot-password'));
     expect(screen.getByText('パスワード再設定')).toBeTruthy();
+  });
+
+  it('after a password reset → green success banner above the logo, no red message', async () => {
+    confirmMock.mockResolvedValue(undefined);
+    await renderRouter(appRoutes, { initialUrl: '/reset-password?token=reset-token-1' });
+    await fireEvent.changeText(await screen.findByLabelText('新しいパスワード'), 'NewPass#2026');
+    await fireEvent.changeText(screen.getByLabelText('新しいパスワード（確認）'), 'NewPass#2026');
+    await fireEvent.press(screen.getByRole('button', { name: 'パスワードを設定' }));
+
+    await waitFor(() => expect(screen).toHavePathname('/login'));
+    const banner = await screen.findByTestId('notice-banner');
+    expect(banner).toHaveStyle({ backgroundColor: colors.success });
+    expect(within(banner).getByText(T.resetDone)).toHaveStyle({ color: colors.onPrimary });
+    expect(within(banner).getByText('✓')).toBeTruthy();
+    expect(screen.queryByRole('alert', { name: T.invalid })).toBeNull();
+    expect(screen.getByLabelText(T.employeeCode)).toBeTruthy();
+  });
+
+  it('no banner on a plain visit', async () => {
+    await openLogin();
+
+    expect(screen.queryByTestId('notice-banner')).toBeNull();
   });
 
   it('already signed in → goes to the home screen', async () => {

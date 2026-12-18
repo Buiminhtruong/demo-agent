@@ -12,6 +12,15 @@ export const colors = {
   pageBackground: '#F2F4F7',
   /** Light blue box behind help text (S-03 "no email" hint). */
   infoBackground: '#EEF4FD',
+  /** Amber notice box (S-18a temporary password). */
+  warningBackground: '#FFF8E6',
+  warningBorder: '#F5C26B',
+  /** Pink box and light red circle behind error content (S-18a lock warning, S-03b invalid link). */
+  errorBackground: '#FEF0EF',
+  /** Light grey box behind the password rules. */
+  subtleBackground: '#F7F8FA',
+  /** Dark snackbar at the bottom of the screen. */
+  toastBackground: '#2B3442',
   onPrimary: '#FFFFFF',
 } as const;
 

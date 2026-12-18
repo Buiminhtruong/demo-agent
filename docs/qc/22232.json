@@ -109,13 +109,16 @@
       "precondition": "Làm TC-22232-03 trước.",
       "steps": [
         "Mở link trong email",
-        "Nhập mật khẩu mới hợp lệ vào 2 ô (giống nhau)",
-        "Bấm \"変更する\"",
-        "Về màn đăng nhập, login T-FAC-01 bằng mật khẩu mới (rồi nhập mã 2 bước)"
+        "Nhập mật khẩu mới hợp lệ vào ô \"新しいパスワード\", gõ dần để xem 2 dòng quy tắc đổi màu",
+        "Nhập lại giống hệt vào ô \"新しいパスワード（確認）\"",
+        "Bấm \"パスワードを設定\" (Đặt mật khẩu)",
+        "Login T-FAC-01 bằng mật khẩu mới (rồi nhập mã 2 bước)"
       ],
       "data": "Mật khẩu mới: 8 ký tự trở lên, có 3 trong 4 loại (chữ thường, chữ hoa, số, ký hiệu), vd dạng Abcdef12",
       "expected": [
-        "Hiện \"パスワードを変更しました。\" (Đã đổi mật khẩu)",
+        "Màn có tiêu đề \"新しいパスワードの設定\" (Đặt mật khẩu mới), mỗi ô có nút \"表示\" (Hiện) để xem mật khẩu",
+        "Quy tắc \"8〜128文字\" và \"…3種類以上（現在 n 種類）\" chuyển xanh có ✓ khi đạt; dưới ô xác nhận hiện \"✓ 一致\" (Khớp); button chỉ sáng khi đạt hết và 2 ô khớp",
+        "Bấm xong tự về màn đăng nhập, trên cùng có dải xanh \"パスワードを再設定しました。ログインしてください。\" (Đã đặt lại mật khẩu. Vui lòng đăng nhập)",
         "Login bằng mật khẩu mới vào được; mật khẩu cũ không vào được"
       ],
       "auto": "frontend/__tests__/reset-password.test.tsx"
@@ -131,9 +134,9 @@
       "precondition": "Làm TC-22232-05 trước.",
       "steps": [
         "Mở lại đúng link đã dùng",
-        "Nhập mật khẩu mới, bấm \"変更する\""
+        "Nhập mật khẩu mới hợp lệ vào 2 ô, bấm \"パスワードを設定\""
       ],
-      "expected": "Hiện câu link không hợp lệ hoặc đã hết hạn, có link để xin email đặt lại mới",
+      "expected": "Hiện màn có vòng tròn đỏ dấu \"!\", tiêu đề \"リンクが無効です\" (Link không còn hiệu lực), câu \"リンクの有効期限（60分）が切れたか、すでに使用されたか、アカウントが利用できません。\"; button \"リンクを再送信\" (Gửi lại link) mở màn Quên mật khẩu; có link \"ログイン画面に戻る\"",
       "auto": "frontend/__tests__/reset-password.test.tsx"
     },
     {
@@ -146,12 +149,12 @@
       "priority": "Medium",
       "precondition": "Mở link đặt lại còn hạn.",
       "steps": [
-        "Nhập 2 ô khác nhau, bấm \"変更する\"",
-        "Nhập 2 ô giống nhau nhưng chỉ 7 ký tự, bấm \"変更する\""
+        "Nhập 2 ô khác nhau",
+        "Nhập 2 ô giống nhau nhưng chỉ 7 ký tự"
       ],
       "expected": [
-        "Lần 1: \"新しいパスワードが一致しません。\" (Mật khẩu mới không khớp)",
-        "Lần 2: câu báo mật khẩu chưa đủ mạnh; link vẫn dùng được sau đó"
+        "Lần 1: ô xác nhận viền đỏ, dưới ô chữ đỏ \"新しいパスワードが一致しません。\" (Mật khẩu mới không khớp); button \"パスワードを設定\" mờ, bấm không được",
+        "Lần 2: dòng \"8〜128文字\" vẫn xám (○), button vẫn mờ; sửa lại cho đúng thì button sáng và link vẫn dùng được"
       ],
       "auto": "frontend/__tests__/reset-password.test.tsx"
     },
@@ -167,7 +170,7 @@
       "steps": [
         "Login T-STAFF-01 bằng mật khẩu tạm"
       ],
-      "expected": "Tự chuyển sang màn \"パスワード変更\" (Đổi mật khẩu) có câu giải thích phải đặt mật khẩu mới để tiếp tục; không vào được màn hình chính",
+      "expected": "Tự chuyển sang màn \"パスワード変更\" (Đổi mật khẩu): tiêu đề giữa, không có nút quay lại; hộp vàng \"管理者が発行した仮パスワードでログインしています。…\" (chữ \"仮パスワード\" in đậm); 3 ô \"仮パスワード\" (Mật khẩu tạm), \"新しいパスワード\", \"新しいパスワード（確認）\" có nút \"表示\"; button \"パスワードを変更して続ける\" mờ khi chưa nhập đủ; chữ đỏ \"ログアウト\" ở dưới; không vào được màn hình chính",
       "tech": "POST /users/:id/temporary-password (#22230); login trả passwordChangeRequired: true",
       "auto": "frontend/__tests__/change-password.test.tsx"
     },
@@ -181,8 +184,8 @@
       "priority": "High",
       "precondition": "Làm TC-22232-08 trước.",
       "steps": [
-        "Nhập mật khẩu tạm vào ô hiện tại, mật khẩu mới hợp lệ vào 2 ô",
-        "Bấm \"変更する\"",
+        "Nhập mật khẩu tạm vào ô \"仮パスワード\", mật khẩu mới hợp lệ vào 2 ô (quy tắc chuyển xanh, hiện \"✓ 一致\")",
+        "Bấm \"パスワードを変更して続ける\" (Đổi mật khẩu và tiếp tục)",
         "Đăng xuất rồi login bằng mật khẩu mới"
       ],
       "expected": [
@@ -201,10 +204,10 @@
       "priority": "Medium",
       "precondition": "Đang ở màn đổi mật khẩu bắt buộc (TC-22232-08).",
       "steps": [
-        "Nhập sai mật khẩu hiện tại, mật khẩu mới hợp lệ",
-        "Bấm \"変更する\""
+        "Nhập sai mật khẩu tạm, mật khẩu mới hợp lệ",
+        "Bấm \"パスワードを変更して続ける\""
       ],
-      "expected": "Hiện báo lỗi dưới ô mật khẩu hiện tại, ô đó được xoá, vẫn ở màn đổi mật khẩu",
+      "expected": "Ô \"仮パスワード\" viền đỏ, dưới ô chữ đỏ \"現在のパスワードが正しくありません。\", ô đó được xoá; dưới button hiện hộp hồng \"現在のパスワードを誤って入力すると、ログイン失敗として数えられます。…\" (nhập sai bị tính như đăng nhập sai, quá số lần thì khoá); vẫn ở màn đổi mật khẩu",
       "tech": "400 CURRENT_PASSWORD_INVALID — tính là một lần đăng nhập sai",
       "auto": "frontend/__tests__/change-password.test.tsx"
     },

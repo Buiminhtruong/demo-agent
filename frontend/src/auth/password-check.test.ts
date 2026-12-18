@@ -1,4 +1,4 @@
-import { checkNewPassword } from './password-check';
+import { checkNewPassword, newPasswordFormState } from './password-check';
 
 const GOOD = 'NewPass#2026';
 
@@ -62,5 +62,42 @@ describe('checkNewPassword', () => {
     expect(
       checkNewPassword({ newPassword: ' NewPass1 ', confirmPassword: 'NewPass1' }).confirmPassword,
     ).toBe('新しいパスワードが一致しません。');
+  });
+});
+
+describe('newPasswordFormState', () => {
+  it('valid password typed twice → can submit, matches', () => {
+    expect(newPasswordFormState(GOOD, GOOD)).toEqual({
+      rulesOk: true,
+      matches: true,
+      mismatch: false,
+      valid: true,
+    });
+  });
+
+  it('empty confirmation → neither match nor mismatch, cannot submit', () => {
+    expect(newPasswordFormState(GOOD, '')).toEqual({
+      rulesOk: true,
+      matches: false,
+      mismatch: false,
+      valid: false,
+    });
+  });
+
+  it('different confirmation → mismatch, cannot submit', () => {
+    expect(newPasswordFormState(GOOD, `${GOOD}x`)).toMatchObject({ mismatch: true, valid: false });
+  });
+
+  it('weak password typed twice → matches but cannot submit', () => {
+    expect(newPasswordFormState('Pass#12', 'Pass#12')).toEqual({
+      rulesOk: false,
+      matches: true,
+      mismatch: false,
+      valid: false,
+    });
+  });
+
+  it('both empty → cannot submit', () => {
+    expect(newPasswordFormState('', '')).toMatchObject({ matches: false, valid: false });
   });
 });

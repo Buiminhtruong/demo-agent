@@ -14,13 +14,17 @@ export interface AuthLayoutProps {
   children: ReactNode;
   /** Shown at the bottom of the screen (phone) or of the card (wide window). */
   footer?: ReactNode;
+  /** Title bar at the top of the card (screens with a header); the card top gets shorter. */
+  header?: ReactNode;
+  /** Drawn over the page, e.g. a Toast at the bottom. */
+  overlay?: ReactNode;
 }
 
 /**
  * Frame of the sign-in screens: full width with 24 px margins on phones; on wide windows
  * (PC web) a card of at most 400 px centred on a light grey page.
  */
-export function AuthLayout({ children, footer }: AuthLayoutProps) {
+export function AuthLayout({ children, footer, header, overlay }: AuthLayoutProps) {
   const { width } = useWindowDimensions();
   const wide = width >= WIDE_BREAKPOINT;
   return (
@@ -33,12 +37,21 @@ export function AuthLayout({ children, footer }: AuthLayoutProps) {
           contentContainerStyle={[styles.scroll, wide ? styles.scrollWide : null]}
           keyboardShouldPersistTaps="handled"
         >
-          <View testID="auth-card" style={[styles.card, wide ? styles.cardWide : null]}>
+          <View
+            testID="auth-card"
+            style={[
+              styles.card,
+              wide ? styles.cardWide : null,
+              header ? styles.cardWithHeader : null,
+            ]}
+          >
+            {header}
             <View style={styles.body}>{children}</View>
             {footer ? <View style={styles.footer}>{footer}</View> : null}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+      {overlay}
     </SafeAreaView>
   );
 }
@@ -67,6 +80,7 @@ const styles = StyleSheet.create({
     paddingTop: spacing.xl + spacing.md,
     paddingBottom: spacing.xl,
   },
+  cardWithHeader: { paddingTop: spacing.md },
   body: { flexGrow: 1 },
   footer: { paddingTop: spacing.xl },
 });
