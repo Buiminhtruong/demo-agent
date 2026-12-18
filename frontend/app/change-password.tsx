@@ -71,8 +71,10 @@ export default function ChangePasswordScreen() {
           : code && SIGN_OUT_MESSAGES[code];
       const field = code && FIELD_ERRORS[code];
       if (signOutKey) {
-        // The session re-renders this screen into a redirect to login.
-        await signOut({ notice: signOutKey, localOnly: true });
+        // An expired temporary password leaves the server session valid: end it there too.
+        // Locked / 401: the server session is already gone. Either way login comes next.
+        const localOnly = code !== ERROR_CODES.TEMP_PASSWORD_EXPIRED;
+        await signOut({ notice: signOutKey, localOnly });
         return;
       }
       if (code && field) {

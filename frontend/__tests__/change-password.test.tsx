@@ -204,7 +204,7 @@ describe('forced password change screen', () => {
     expect(screen).toHavePathname('/change-password');
   });
 
-  it('temporary password expired → signed out locally, login with that message', async () => {
+  it('temporary password expired → signed out (server too), login with that message', async () => {
     changeMock.mockRejectedValue(new ApiRequestError('TEMP_PASSWORD_EXPIRED', 'x', 403));
     await openForcedChange();
 
@@ -213,7 +213,8 @@ describe('forced password change screen', () => {
     await waitFor(() => expect(screen).toHavePathname('/login'));
     expect(await screen.findByRole('alert')).toHaveTextContent(T.tempExpired);
     await expect(storage.loadSession()).resolves.toBeNull();
-    expect(logoutMock).not.toHaveBeenCalled();
+    // The server session is still valid then: end it too (best effort).
+    expect(logoutMock).toHaveBeenCalledWith('session-token');
   });
 
   it('account locked (too many wrong current passwords) → login with the locked message', async () => {
@@ -225,6 +226,7 @@ describe('forced password change screen', () => {
     await waitFor(() => expect(screen).toHavePathname('/login'));
     expect(await screen.findByRole('alert')).toHaveTextContent(T.locked);
     await expect(storage.loadSession()).resolves.toBeNull();
+    expect(logoutMock).not.toHaveBeenCalled();
   });
 
   it('session ended on the server (401) → login with the sign-in-again message', async () => {
@@ -235,6 +237,7 @@ describe('forced password change screen', () => {
 
     await waitFor(() => expect(screen).toHavePathname('/login'));
     expect(await screen.findByRole('alert')).toHaveTextContent(T.unauthorized);
+    expect(logoutMock).not.toHaveBeenCalled();
   });
 
   it('server not reached → network message, stays', async () => {

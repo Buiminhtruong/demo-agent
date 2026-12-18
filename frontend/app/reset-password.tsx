@@ -1,12 +1,13 @@
 import { ERROR_CODES, PASSWORD_MAX_LENGTH } from '@shisetsu/shared';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useRef, useState } from 'react';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View, type TextInputInstance } from 'react-native';
 import * as api from '../src/api/client';
 import { ApiRequestError } from '../src/api/client';
 import { deviceLabel } from '../src/auth/device';
 import { errorMessageKey } from '../src/auth/error-message';
 import { checkNewPassword, type PasswordFieldErrors } from '../src/auth/password-check';
+import { useAuth } from '../src/auth/session';
 import { t } from '../src/i18n';
 import { AuthLayout } from '../src/ui/auth-layout';
 import { LinkButton, PrimaryButton } from '../src/ui/buttons';
@@ -28,7 +29,8 @@ function firstParam(value: string | string[] | undefined): string {
  */
 export default function ResetPasswordScreen() {
   const params = useLocalSearchParams<{ token?: string | string[] }>();
-  // Read once: the URL loses the token after success but the screen keeps its state.
+  const { session, signOut } = useAuth();
+  // Read once into state: the URL drops the token right after, the screen keeps it.
   const [token] = useState(() => firstParam(params.token));
   const [step, setStep] = useState<Step>(token ? 'form' : 'invalid');
   const [newPassword, setNewPassword] = useState('');
@@ -39,6 +41,14 @@ export default function ResetPasswordScreen() {
   // A ref, not state: a second press before re-render must not send a second request.
   const busy = useRef(false);
   const confirmRef = useRef<TextInputInstance>(null);
+
+  const navigation = useNavigation<{ setParams(params: { token?: string }): void }>();
+  const hasTokenParam = params.token !== undefined;
+  // Take the token out of the address bar as soon as it is read (web history, screenshots).
+  // The screen's own navigation object works on the first render, the global router does not.
+  useEffect(() => {
+    if (hasTokenParam) navigation.setParams({ token: undefined });
+  }, [hasTokenParam, navigation]);
 
   const backToLogin = () => router.replace('/login');
 
@@ -53,9 +63,9 @@ export default function ResetPasswordScreen() {
     setSubmitting(true);
     try {
       await api.confirmPasswordReset({ token, newPassword, device: deviceLabel() });
+      // The server ended every session of this account: forget one saved here.
+      if (session) await signOut({ localOnly: true });
       setStep('done');
-      // Drop the token from the address bar and browser history entry (web).
-      router.setParams({ token: undefined });
     } catch (err) {
       if (err instanceof ApiRequestError && err.code === ERROR_CODES.RESET_TOKEN_INVALID) {
         setStep('invalid');

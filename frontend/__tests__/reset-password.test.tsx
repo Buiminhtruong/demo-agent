@@ -3,7 +3,7 @@ import { renderRouter } from 'expo-router/testing-library';
 import { ApiRequestError, confirmPasswordReset, getHealth } from '../src/api/client';
 import type { createMemoryStorage } from '../src/auth/memory-storage';
 import { authStorage } from '../src/auth/storage';
-import { appRoutes } from '../test-utils/auth-app';
+import { appRoutes, staffSession } from '../test-utils/auth-app';
 
 jest.mock('../src/api/client', () => {
   const actual = jest.requireActual('../src/api/client');
@@ -77,6 +77,41 @@ describe('reset-password screen (link of the reset email)', () => {
     expect(screen.getByLabelText(T.confirmPassword).props.secureTextEntry).toBe(true);
     expect(screen.getByText(T.policyHint)).toBeTruthy();
     expect(submitButton()).toBeTruthy();
+  });
+
+  it('the token leaves the URL as soon as it is read; the form stays and still sends it', async () => {
+    confirmMock.mockResolvedValue(undefined);
+    await openReset();
+
+    await waitFor(() => expect(screen).toHaveSearchParams({}));
+    expect(screen).toHavePathname('/reset-password');
+    expect(screen.queryByText(T.invalidLink)).toBeNull();
+    await fill(GOOD, GOOD);
+
+    expect(await screen.findByText(T.success)).toBeTruthy();
+    expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({ token: 'reset-token-1' }));
+  });
+
+  it('leaving by back-to-login: the token is not in the URL any more', async () => {
+    await openReset();
+    await waitFor(() => expect(screen).toHaveSearchParams({}));
+
+    await fireEvent.press(screen.getByRole('link', { name: T.backToLogin }));
+
+    await waitFor(() => expect(screen).toHavePathname('/login'));
+    expect(screen).toHaveSearchParams({});
+  });
+
+  it('success with a session saved on this device → that session is cleared locally', async () => {
+    await storage.saveSession(staffSession);
+    confirmMock.mockResolvedValue(undefined);
+    await openReset();
+
+    await fill(GOOD, GOOD);
+
+    expect(await screen.findByText(T.success)).toBeTruthy();
+    await expect(storage.loadSession()).resolves.toBeNull();
+    expect(screen).toHavePathname('/reset-password');
   });
 
   it('no token in the link → invalid-link message and links, no form', async () => {
@@ -176,6 +211,7 @@ describe('reset-password screen (link of the reset email)', () => {
 
     expect(await screen.findByText(T.invalidLink)).toBeTruthy();
     expect(screen.queryByLabelText(T.newPassword)).toBeNull();
+    expect(screen).toHaveSearchParams({});
     await fireEvent.press(screen.getByRole('link', { name: T.title }));
     await waitFor(() => expect(screen).toHavePathname('/forgot-password'));
   });
