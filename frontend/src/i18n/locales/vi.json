@@ -163,7 +163,8 @@
       "submit": "Gửi email đặt lại",
       "noEmailHint": "Nếu chưa đăng ký email, hãy nhờ trưởng cơ sở đặt lại.",
       "backToLogin": "Về màn hình đăng nhập",
-      "sent": "Đã gửi email đặt lại. Vui lòng kiểm tra email."
+      "sent": "Đã gửi email đặt lại. Vui lòng kiểm tra email.",
+      "openLinkAgain": "Hãy mở lại link trong email."
     },
     "changePassword": {
       "title": "Đổi mật khẩu",
@@ -172,7 +173,11 @@
       "confirmPassword": "Nhập lại mật khẩu mới",
       "submit": "Đổi mật khẩu",
       "mismatch": "Mật khẩu mới không khớp.",
-      "success": "Đã đổi mật khẩu."
+      "success": "Đã đổi mật khẩu.",
+      "requiredNotice": "Bạn đã đăng nhập bằng mật khẩu tạm. Hãy đặt mật khẩu mới để tiếp tục."
+    },
+    "password": {
+      "policyHint": "Ít nhất 8 ký tự, gồm 3 trong 4 loại: chữ thường, chữ hoa, chữ số, ký hiệu."
     }
   },
   "chat": {

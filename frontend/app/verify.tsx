@@ -203,6 +203,13 @@ export default function VerifyScreen() {
           </Text>
         ) : null}
       </View>
+      <View style={styles.back}>
+        <LinkButton
+          title={t('auth.resetPassword.backToLogin')}
+          onPress={() => leaveChallenge()}
+          disabled={submitting}
+        />
+      </View>
     </AuthLayout>
   );
 }
@@ -249,4 +256,5 @@ const styles = StyleSheet.create({
   remember: { marginBottom: spacing.md },
   resend: { marginTop: spacing.lg, alignItems: 'center' },
   countdown: { fontSize: fontSize.small, color: colors.textMuted, marginTop: spacing.xs },
+  back: { marginTop: spacing.sm, alignItems: 'center' },
 });

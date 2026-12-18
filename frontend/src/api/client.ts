@@ -8,6 +8,10 @@ import {
   type MfaResendRequest,
   type MfaVerifyRequest,
   type MfaVerifyResponse,
+  type PasswordChangeRequest,
+  type PasswordResetConfirmRequest,
+  type PasswordResetRequest,
+  type PasswordResetRequestResponse,
 } from '@shisetsu/shared';
 
 const DEFAULT_API_URL = 'http://localhost:3000';
@@ -135,4 +139,24 @@ export function resendMfa(body: MfaResendRequest): Promise<MfaChallengeResponse>
 /** Ends the current session on the server (204). */
 export function logout(token: string): Promise<void> {
   return request<void>('/auth/logout', { method: 'POST', token });
+}
+
+/** Emails a reset link. Always the same 202, whether or not the employee code exists. */
+export function requestPasswordReset(
+  body: PasswordResetRequest,
+): Promise<PasswordResetRequestResponse> {
+  return request<PasswordResetRequestResponse>('/auth/password-reset/request', {
+    method: 'POST',
+    body,
+  });
+}
+
+/** Sets a new password with the token of the emailed link (204). */
+export function confirmPasswordReset(body: PasswordResetConfirmRequest): Promise<void> {
+  return request<void>('/auth/password-reset/confirm', { method: 'POST', body });
+}
+
+/** Changes the signed-in user's password (204); the current session stays valid. */
+export function changePassword(token: string, body: PasswordChangeRequest): Promise<void> {
+  return request<void>('/auth/password/change', { method: 'POST', body, token });
 }

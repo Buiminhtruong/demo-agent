@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 import { ApiRequestError, getHealth, login, logout, resendMfa, verifyMfa } from '../src/api/client';
 import type { createMemoryStorage } from '../src/auth/memory-storage';
@@ -47,6 +48,7 @@ const T = {
     'ログインの失敗が続いたため、アカウントがロックされました。施設長にお問い合わせください。',
   tooSoon: 'しばらく待ってから、確認コードを再送信してください。',
   unavailable: '現在サービスを利用できません。しばらくしてから再度お試しください。',
+  backToLogin: 'ログイン画面に戻る',
 };
 
 /** Logs in as a manager (code required) and lands on the code screen. */
@@ -334,6 +336,24 @@ describe('S-02 two-step code screen', () => {
 
     await waitFor(() => expect(screen).toHavePathname('/login'));
     expect(await screen.findByRole('alert')).toHaveTextContent(T.expired);
+  });
+
+  it('back-to-login link drops the challenge → empty login screen; /verify no longer opens', async () => {
+    await openVerify();
+    await fireEvent.changeText(codeInput(), '482');
+
+    await fireEvent.press(screen.getByRole('link', { name: T.backToLogin }));
+
+    await waitFor(() => expect(screen).toHavePathname('/login'));
+    expect(screen.getByLabelText('職員番号').props.value).toBe('');
+    expect(screen.getByLabelText('パスワード').props.value).toBe('');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(verifyMock).not.toHaveBeenCalled();
+
+    // Like the browser Back button: the old code screen cannot come back.
+    await act(() => router.push('/verify'));
+    await waitFor(() => expect(screen).toHavePathname('/login'));
+    expect(screen.queryByText(T.heading)).toBeNull();
   });
 
   it('opening /verify without a challenge (page reload) → login', async () => {

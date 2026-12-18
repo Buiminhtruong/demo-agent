@@ -107,18 +107,18 @@ describe('entry route "/"', () => {
     await waitFor(() => expect(screen).toHavePathname('/change-password'));
   });
 
-  it('change-password placeholder: back to login signs out', async () => {
+  it('password change required: logout on the change screen signs out', async () => {
     await storage.saveSession({ ...staffSession, passwordChangeRequired: true });
     await openHome();
     await waitFor(() => expect(screen).toHavePathname('/change-password'));
 
-    await fireEvent.press(screen.getByRole('link', { name: 'ログイン画面に戻る' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'ログアウト' }));
 
     await waitFor(() => expect(screen).toHavePathname('/login'));
     expect(logoutMock).toHaveBeenCalledWith('session-token');
   });
 
-  it('forgot-password placeholder: back to login', async () => {
+  it('forgot-password screen: back to login', async () => {
     await renderRouter(appRoutes, { initialUrl: '/forgot-password' });
     expect(await screen.findByText('パスワード再設定')).toBeTruthy();
 

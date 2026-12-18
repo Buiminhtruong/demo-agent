@@ -1,5 +1,15 @@
 import { ERROR_CODES } from '@shisetsu/shared';
-import { ApiRequestError, getHealth, login, logout, resendMfa, verifyMfa } from './client';
+import {
+  ApiRequestError,
+  changePassword,
+  confirmPasswordReset,
+  getHealth,
+  login,
+  logout,
+  requestPasswordReset,
+  resendMfa,
+  verifyMfa,
+} from './client';
 
 function jsonResponse(status: number, body: unknown): Response {
   return {
@@ -164,7 +174,12 @@ describe('auth API', () => {
   });
 
   /** The only fetch call, with the JSON body parsed. */
-  function sent(): { url: string; method?: string; headers: Record<string, string>; body: unknown } {
+  function sent(): {
+    url: string;
+    method?: string;
+    headers: Record<string, string>;
+    body: unknown;
+  } {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     return {
@@ -322,5 +337,82 @@ describe('auth API', () => {
     const err = await logout('old').catch((e: unknown) => e);
 
     expect(err).toMatchObject({ code: ERROR_CODES.UNAUTHORIZED, status: 401 });
+  });
+  const noContent = () =>
+    ({
+      ok: true,
+      status: 204,
+      json: async () => {
+        throw new SyntaxError('Unexpected end of JSON input');
+      },
+    }) as unknown as Response;
+
+  it('requestPasswordReset posts the employee code and device to /auth/password-reset/request', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(202, { accepted: true }));
+
+    await expect(
+      requestPasswordReset({ employeeCode: 'T-STAFF-01', device: 'Web' }),
+    ).resolves.toEqual({ accepted: true });
+    const req = sent();
+    expect(req.url).toBe('http://localhost:3000/auth/password-reset/request');
+    expect(req.method).toBe('POST');
+    expect(req.headers.Authorization).toBeUndefined();
+    expect(req.body).toEqual({ employeeCode: 'T-STAFF-01', device: 'Web' });
+  });
+
+  it('confirmPasswordReset posts token and new password, accepts 204 without a body', async () => {
+    fetchMock.mockResolvedValue(noContent());
+
+    await expect(
+      confirmPasswordReset({ token: 'reset-token', newPassword: 'NewPass#1', device: 'Web' }),
+    ).resolves.toBeUndefined();
+    const req = sent();
+    expect(req.url).toBe('http://localhost:3000/auth/password-reset/confirm');
+    expect(req.method).toBe('POST');
+    expect(req.headers.Authorization).toBeUndefined();
+    expect(req.body).toEqual({ token: 'reset-token', newPassword: 'NewPass#1', device: 'Web' });
+  });
+
+  it('confirmPasswordReset 400 RESET_TOKEN_INVALID throws that code', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(400, { code: 'RESET_TOKEN_INVALID', message: 'x' }));
+
+    const err = await confirmPasswordReset({ token: 't', newPassword: 'NewPass#1' }).catch(
+      (e: unknown) => e,
+    );
+
+    expect(err).toMatchObject({ code: ERROR_CODES.RESET_TOKEN_INVALID, status: 400 });
+  });
+
+  it('changePassword posts both passwords with the Bearer token, accepts 204 without a body', async () => {
+    fetchMock.mockResolvedValue(noContent());
+
+    await expect(
+      changePassword('session-token', {
+        currentPassword: 'Temp#1234',
+        newPassword: 'NewPass#1',
+        device: 'Web',
+      }),
+    ).resolves.toBeUndefined();
+    const req = sent();
+    expect(req.url).toBe('http://localhost:3000/auth/password/change');
+    expect(req.method).toBe('POST');
+    expect(req.headers.Authorization).toBe('Bearer session-token');
+    expect(req.body).toEqual({
+      currentPassword: 'Temp#1234',
+      newPassword: 'NewPass#1',
+      device: 'Web',
+    });
+  });
+
+  it('changePassword 400 CURRENT_PASSWORD_INVALID throws that code', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(400, { code: 'CURRENT_PASSWORD_INVALID', message: 'x' }),
+    );
+
+    const err = await changePassword('t', { currentPassword: 'a', newPassword: 'NewPass#1' }).catch(
+      (e: unknown) => e,
+    );
+
+    expect(err).toMatchObject({ code: ERROR_CODES.CURRENT_PASSWORD_INVALID, status: 400 });
   });
 });
