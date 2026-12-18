@@ -10,17 +10,81 @@ export interface AuditEntry {
   facilityId?: string | null;
   ip?: string | null;
   device?: string | null;
-  /** Never put passwords or tokens here. */
+  /**
+   * Small facts about the action (ids, reasons, counts, old/new values). Message content,
+   * passwords, codes and tokens are rejected: see FORBIDDEN_DETAIL_KEYS.
+   */
   details?: Record<string, unknown>;
 }
 
-/** Append-only audit trail: INSERT only (the database also rejects UPDATE with a trigger). */
+/**
+ * Keys that must never appear in `details`, at any depth, compared case-insensitively.
+ * The match is on the whole key: `employeeCode` or `messageId` are fine, `code` or `message` are not.
+ */
+export const FORBIDDEN_DETAIL_KEYS = [
+  'content',
+  'body',
+  'message',
+  'text',
+  'password',
+  'token',
+  'secret',
+  'code',
+  'otp',
+] as const;
+
+/** Upper bound of `details` as UTF-8 JSON. */
+export const MAX_AUDIT_DETAILS_BYTES = 4096;
+
+const FORBIDDEN = new Set<string>(FORBIDDEN_DETAIL_KEYS);
+
+/** A caller passed details the audit log must not store: a programming error, never swallowed. */
+export class AuditDetailsError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AuditDetailsError';
+  }
+}
+
+/** Throws AuditDetailsError when details are too large or hold a forbidden key. */
+export function assertSafeDetails(details: Record<string, unknown>): void {
+  const bytes = Buffer.byteLength(JSON.stringify(details), 'utf8');
+  if (bytes > MAX_AUDIT_DETAILS_BYTES) {
+    throw new AuditDetailsError(
+      `Audit details too large: ${bytes} bytes (max ${MAX_AUDIT_DETAILS_BYTES})`,
+    );
+  }
+  findForbiddenKey(details, 'details');
+}
+
+/** The error names the path of the key only, never the value. */
+function findForbiddenKey(value: unknown, path: string): void {
+  if (Array.isArray(value)) {
+    value.forEach((item, i) => findForbiddenKey(item, `${path}[${i}]`));
+    return;
+  }
+  if (value === null || typeof value !== 'object') return;
+  for (const [key, child] of Object.entries(value)) {
+    const childPath = `${path}.${key}`;
+    if (FORBIDDEN.has(key.toLowerCase())) {
+      throw new AuditDetailsError(`Audit details must not contain the key ${childPath}`);
+    }
+    findForbiddenKey(child, childPath);
+  }
+}
+
+/**
+ * Append-only audit trail: INSERT only. The database rejects UPDATE, DELETE of rows younger than
+ * the retention period, and TRUNCATE.
+ */
 @Injectable()
 export class AuditService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Pass `tx` to write in the caller's transaction. */
+  /** Pass `tx` to write in the caller's transaction. Throws AuditDetailsError on unsafe details. */
   async record(entry: AuditEntry, tx?: Prisma.TransactionClient): Promise<void> {
+    const details = entry.details ?? {};
+    assertSafeDetails(details);
     const client = tx ?? this.prisma;
     await client.auditLog.create({
       data: {
@@ -30,7 +94,7 @@ export class AuditService {
         facilityId: entry.facilityId ?? null,
         ip: entry.ip ?? null,
         device: entry.device ?? null,
-        details: (entry.details ?? {}) as Prisma.InputJsonObject,
+        details: details as Prisma.InputJsonObject,
       },
     });
   }

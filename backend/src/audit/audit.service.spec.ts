@@ -1,6 +1,11 @@
 import type { Prisma } from '@prisma/client';
 import type { PrismaService } from '../common/prisma/prisma.service';
-import { AuditService } from './audit.service';
+import {
+  AuditDetailsError,
+  AuditService,
+  FORBIDDEN_DETAIL_KEYS,
+  MAX_AUDIT_DETAILS_BYTES,
+} from './audit.service';
 
 function setup() {
   const create = jest.fn().mockResolvedValue({});
@@ -69,5 +74,118 @@ describe('AuditService.record', () => {
     const { service, create } = setup();
     create.mockRejectedValue(new Error('db down'));
     await expect(service.record({ action: 'logout' })).rejects.toThrow('db down');
+  });
+});
+
+describe('AuditService.record details guard', () => {
+  it.each(FORBIDDEN_DETAIL_KEYS.map((k) => [k]))(
+    'rejects a top-level "%s" key and inserts nothing',
+    async (key) => {
+      const { service, create } = setup();
+      await expect(
+        service.record({ action: 'message_deleted', details: { [key]: 'x' } }),
+      ).rejects.toThrow(AuditDetailsError);
+      expect(create).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([['Password'], ['TOKEN'], ['Otp'], ['MeSsAgE']])(
+    'matches keys case-insensitively (%s)',
+    async (key) => {
+      const { service, create } = setup();
+      await expect(
+        service.record({ action: 'setting_changed', details: { [key]: 1 } }),
+      ).rejects.toThrow(AuditDetailsError);
+      expect(create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rejects a forbidden key nested in an object', async () => {
+    const { service } = setup();
+    await expect(
+      service.record({
+        action: 'post_deleted',
+        details: { post: { id: 'p-1', meta: { body: 'hello' } } },
+      }),
+    ).rejects.toThrow(/details\.post\.meta\.body/);
+  });
+
+  it('rejects a forbidden key inside an array of objects', async () => {
+    const { service } = setup();
+    await expect(
+      service.record({
+        action: 'csv_imported',
+        details: { rows: [{ line: 1 }, { line: 2, password: 'secret!' }] },
+      }),
+    ).rejects.toThrow(/details\.rows\[1\]\.password/);
+  });
+
+  it('does not echo the forbidden value in the error message', async () => {
+    const { service } = setup();
+    const err: unknown = await service
+      .record({ action: 'message_deleted', details: { text: 'private words' } })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AuditDetailsError);
+    expect((err as Error).message).not.toContain('private words');
+  });
+
+  it('allows ordinary keys, including ones that only contain a forbidden word', async () => {
+    const { service, create } = setup();
+    const details = {
+      employeeCode: 'T-STAFF-01',
+      reason: 'invalid_password',
+      revokedSessions: 2,
+      messageId: 'm-1',
+      setting: 'staff_can_create_group',
+      oldValue: false,
+      newValue: true,
+      items: [{ id: 'a' }, 'plain string', 3, null],
+    };
+    await service.record({ action: 'setting_changed', details });
+    expect(create).toHaveBeenCalledWith({ data: expect.objectContaining({ details }) });
+  });
+
+  it('allows forbidden words as values (only keys are checked)', async () => {
+    const { service, create } = setup();
+    await service.record({ action: 'login_failed', details: { reason: 'token' } });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it(`rejects details larger than ${MAX_AUDIT_DETAILS_BYTES} bytes of JSON`, async () => {
+    const { service, create } = setup();
+    await expect(
+      service.record({
+        action: 'csv_imported',
+        details: { note: 'x'.repeat(MAX_AUDIT_DETAILS_BYTES) },
+      }),
+    ).rejects.toThrow(/too large/);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('counts bytes, not characters (multi-byte text)', async () => {
+    const { service, create } = setup();
+    // 2,000 Japanese characters are 6,000 bytes in UTF-8.
+    await expect(
+      service.record({ action: 'csv_imported', details: { note: 'あ'.repeat(2000) } }),
+    ).rejects.toThrow(AuditDetailsError);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('accepts details right at the size limit', async () => {
+    const { service, create } = setup();
+    const overhead = JSON.stringify({ note: '' }).length;
+    const details = { note: 'x'.repeat(MAX_AUDIT_DETAILS_BYTES - overhead) };
+    await service.record({ action: 'csv_imported', details });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects inside a transaction too, before touching the transaction client', async () => {
+    const { service } = setup();
+    const txCreate = jest.fn();
+    const tx = { auditLog: { create: txCreate } } as unknown as Prisma.TransactionClient;
+    await expect(
+      service.record({ action: 'setting_changed', details: { secret: 'x' } }, tx),
+    ).rejects.toThrow(AuditDetailsError);
+    expect(txCreate).not.toHaveBeenCalled();
   });
 });
