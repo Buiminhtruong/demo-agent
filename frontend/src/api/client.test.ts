@@ -174,7 +174,12 @@ describe('auth API', () => {
   });
 
   /** The only fetch call, with the JSON body parsed. */
-  function sent(): { url: string; method?: string; headers: Record<string, string>; body: unknown } {
+  function sent(): {
+    url: string;
+    method?: string;
+    headers: Record<string, string>;
+    body: unknown;
+  } {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     return {

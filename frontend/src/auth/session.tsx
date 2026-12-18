@@ -34,7 +34,7 @@ export interface AuthContextValue {
   ready: boolean;
   session: Session | null;
   challenge: PendingChallenge | null;
-  /** i18n key of a message for the login screen (e.g. the challenge expired). */
+  /** i18n key of a message for the next screen (login: code expired; home: password changed). */
   notice: string | null;
   signIn(employeeCode: string, password: string): Promise<SignInOutcome>;
   verifyCode(code: string, rememberDevice: boolean): Promise<Session>;

@@ -6,6 +6,7 @@ import { homeHref } from '../src/auth/routes';
 import { useAuth } from '../src/auth/session';
 import { t } from '../src/i18n';
 import { LinkButton } from '../src/ui/buttons';
+import { FormMessage } from '../src/ui/form-message';
 import { colors } from '../src/ui/theme';
 
 type HealthState = 'checking' | 'ok' | 'error';
@@ -30,7 +31,17 @@ export default function HomeScreen() {
 }
 
 function SignedInHome({ onLogout }: { onLogout: () => void }) {
+  const { notice, clearNotice } = useAuth();
   const [state, setState] = useState<HealthState>('checking');
+  /** A message handed over by the previous screen (e.g. password changed), shown once. */
+  const [infoKey, setInfoKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (notice) {
+      setInfoKey(notice);
+      clearNotice();
+    }
+  }, [notice, clearNotice]);
 
   useEffect(() => {
     let active = true;
@@ -45,6 +56,7 @@ function SignedInHome({ onLogout }: { onLogout: () => void }) {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>{t('app.name')}</Text>
+      <FormMessage text={infoKey ? t(infoKey) : null} tone="info" />
       <Text style={[styles.status, state === 'error' && styles.error]}>
         {t(MESSAGE_KEY[state])}
       </Text>

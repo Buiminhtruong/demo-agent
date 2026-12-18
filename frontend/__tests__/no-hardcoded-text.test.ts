@@ -36,6 +36,7 @@ describe('no hardcoded UI text', () => {
         'app/verify.tsx',
         'app/forgot-password.tsx',
         'app/change-password.tsx',
+        'app/reset-password.tsx',
         'src/auth/session.tsx',
         'src/ui/text-field.tsx',
       ]),

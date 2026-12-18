@@ -53,7 +53,8 @@ describe('checkNewPassword', () => {
     expect(
       checkNewPassword({ currentPassword: GOOD, newPassword: GOOD, confirmPassword: GOOD }),
     ).toEqual({
-      newPassword: '新しいパスワードが現在のパスワードと同じです。別のパスワードを入力してください。',
+      newPassword:
+        '新しいパスワードが現在のパスワードと同じです。別のパスワードを入力してください。',
     });
   });
 
