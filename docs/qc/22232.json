@@ -207,7 +207,7 @@
         "Nhập sai mật khẩu tạm, mật khẩu mới hợp lệ",
         "Bấm \"パスワードを変更して続ける\""
       ],
-      "expected": "Ô \"仮パスワード\" viền đỏ, dưới ô chữ đỏ \"現在のパスワードが正しくありません。\", ô đó được xoá; dưới button hiện hộp hồng \"現在のパスワードを誤って入力すると、ログイン失敗として数えられます。…\" (nhập sai bị tính như đăng nhập sai, quá số lần thì khoá); vẫn ở màn đổi mật khẩu",
+      "expected": "Ô \"仮パスワード\" viền đỏ, dưới ô chữ đỏ \"仮パスワードが正しくありません。\", ô đó được xoá; dưới button hiện hộp hồng \"仮パスワードを誤って入力すると、ログイン失敗として数えられます。…\" (nhập sai bị tính như đăng nhập sai, quá số lần thì khoá); vẫn ở màn đổi mật khẩu",
       "tech": "400 CURRENT_PASSWORD_INVALID — tính là một lần đăng nhập sai",
       "auto": "frontend/__tests__/change-password.test.tsx"
     },

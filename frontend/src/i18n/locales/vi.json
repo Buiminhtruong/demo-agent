@@ -179,7 +179,6 @@
       "temporaryPassword": "Mật khẩu tạm",
       "submitAndContinue": "Đổi mật khẩu và tiếp tục",
       "lockWarning": "Nhập sai mật khẩu hiện tại được tính như đăng nhập sai. Sai quá số lần quy định, tài khoản sẽ bị khóa.",
-      "tooWeakToast": "Mật khẩu chưa đủ mạnh ({min} ký tự trở lên, gồm ít nhất {kinds} loại)",
       "temporaryInvalid": "Mật khẩu tạm không đúng.",
       "lockWarningTemporary": "Nhập sai mật khẩu tạm được tính như đăng nhập sai. Sai quá số lần quy định, tài khoản sẽ bị khóa."
     },
@@ -193,7 +192,6 @@
       "resendLink": "Gửi lại link"
     },
     "password": {
-      "policyHint": "Ít nhất 8 ký tự, gồm 3 trong 4 loại: chữ thường, chữ hoa, chữ số, ký hiệu.",
       "show": "Hiện",
       "hide": "Ẩn",
       "ruleLength": "Từ {min} đến {max} ký tự",

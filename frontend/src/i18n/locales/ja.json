@@ -179,7 +179,6 @@
       "temporaryPassword": "仮パスワード",
       "submitAndContinue": "パスワードを変更して続ける",
       "lockWarning": "現在のパスワードを誤って入力すると、ログイン失敗として数えられます。規定回数を超えるとアカウントがロックされます。",
-      "tooWeakToast": "パスワードの強度が足りません（{min}文字以上、{kinds}種類以上）",
       "temporaryInvalid": "仮パスワードが正しくありません。",
       "lockWarningTemporary": "仮パスワードを誤って入力すると、ログイン失敗として数えられます。規定回数を超えるとアカウントがロックされます。"
     },
@@ -193,7 +192,6 @@
       "resendLink": "リンクを再送信"
     },
     "password": {
-      "policyHint": "8文字以上で、英小文字・英大文字・数字・記号のうち3種類以上を含めてください。",
       "show": "表示",
       "hide": "隠す",
       "ruleLength": "{min}〜{max}文字",
