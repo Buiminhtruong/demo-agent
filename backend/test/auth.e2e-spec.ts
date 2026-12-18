@@ -714,7 +714,7 @@ describe('Login, sessions and force logout over HTTP (real test database)', () =
       const challengeId = await startMfa('T-HQ-01');
       const right = mail.codeFor('t-hq-01@example.com');
       for (let i = 1; i <= 4; i++) {
-        const res = await verify({ challengeId, code: wrongOf(right) });
+        const res = await verify({ challengeId, code: wrongOf(right), device: 'Pixel 9' });
         expect(res.status).toBe(401);
         expect(res.body.code).toBe('MFA_CODE_INVALID');
       }
@@ -728,6 +728,12 @@ describe('Login, sessions and force logout over HTTP (real test database)', () =
       expect(failed.map((r) => r.details)).toEqual(
         [1, 2, 3, 4, 5].map((attempts) => ({ attempts })),
       );
+      for (const row of failed.slice(0, 4)) {
+        expect(row).toMatchObject({
+          device: 'Pixel 9',
+          ip: expect.stringMatching(/127\.0\.0\.1|::1/),
+        });
+      }
     });
 
     it('expired code (expires_at moved to the past) → MFA_CHALLENGE_EXPIRED', async () => {
