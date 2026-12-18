@@ -1,5 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
+import type { RealtimeEnvelope, RealtimeLoggedEvent, RealtimePayloads } from '@shisetsu/shared';
 import type { Server } from 'socket.io';
+import { RealtimeEventLog } from './event-log';
 
 export const userRoom = (userId: string): string => `user:${userId}`;
 export const sessionRoom = (sessionId: string): string => `session:${sessionId}`;
@@ -10,7 +12,10 @@ export const sessionRoom = (sessionId: string): string => `session:${sessionId}`
  */
 @Injectable()
 export class RealtimeService {
+  private readonly logger = new Logger(RealtimeService.name);
   private server: Server | null = null;
+
+  constructor(private readonly log: RealtimeEventLog) {}
 
   attach(server: Server): void {
     this.server = server;
@@ -19,5 +24,25 @@ export class RealtimeService {
   /** The Socket.IO server (null before the gateway started, e.g. in unit tests). */
   get io(): Server | null {
     return this.server;
+  }
+
+  /**
+   * Sends an event to every connected device of a user (all server instances). The event is
+   * numbered and logged first so a device that is offline gets it on reconnect.
+   * Never throws: the caller's change is already saved; returns null when Redis failed.
+   */
+  async emitToUser<E extends RealtimeLoggedEvent>(
+    userId: string,
+    event: E,
+    data: RealtimePayloads[E],
+  ): Promise<RealtimeEnvelope<E> | null> {
+    try {
+      const envelope = await this.log.append(userId, event, data);
+      this.server?.to(userRoom(userId)).emit(event, envelope);
+      return envelope;
+    } catch {
+      this.logger.warn(`Realtime event ${event} could not be sent`);
+      return null;
+    }
   }
 }

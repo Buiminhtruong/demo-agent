@@ -5,9 +5,10 @@ import {
   OnGatewayInit,
   WebSocketGateway,
 } from '@nestjs/websockets';
-import { ERROR_CODES, REALTIME_RECHECK_SECONDS } from '@shisetsu/shared';
+import { ERROR_CODES, REALTIME_CONTROL_EVENTS, REALTIME_RECHECK_SECONDS } from '@shisetsu/shared';
 import type { Server, Socket } from 'socket.io';
 import type { AuthUser } from '../permissions/current-user';
+import { RealtimeEventLog } from './event-log';
 import { RealtimeAuthenticator, RealtimeAuthError } from './realtime-auth';
 import { RealtimeService, sessionRoom, userRoom } from './realtime.service';
 
@@ -44,6 +45,7 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
   constructor(
     private readonly auth: RealtimeAuthenticator,
     private readonly realtime: RealtimeService,
+    private readonly log: RealtimeEventLog,
     @Inject(REALTIME_RECHECK_MS) private readonly recheckMs: number,
   ) {}
 
@@ -83,6 +85,31 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
     const timer = setInterval(() => void this.recheck(socket), this.recheckMs);
     timer.unref();
     this.timers.set(socket.id, timer);
+
+    await this.replay(socket);
+  }
+
+  /**
+   * Sends the events missed since the handshake's `lastEventId`, in order, then `sync:ready`.
+   * The room was joined first, so nothing emitted meanwhile is lost; an event may then arrive
+   * twice (live + replay) and the app drops ids it has already seen.
+   */
+  private async replay(socket: RealtimeSocket): Promise<void> {
+    const { user, lastEventId } = socket.data;
+    let result: Awaited<ReturnType<RealtimeEventLog['since']>>;
+    try {
+      result = await this.log.since(user.id, lastEventId);
+    } catch {
+      this.logger.warn('Realtime replay failed; asking the app to reload');
+      socket.emit(REALTIME_CONTROL_EVENTS.SYNC_RESET, { latestEventId: null });
+      return;
+    }
+    if (result.kind === 'reset') {
+      socket.emit(REALTIME_CONTROL_EVENTS.SYNC_RESET, { latestEventId: result.latestEventId });
+      return;
+    }
+    for (const envelope of result.events) socket.emit(envelope.event, envelope);
+    socket.emit(REALTIME_CONTROL_EVENTS.SYNC_READY, { latestEventId: result.latestEventId });
   }
 
   handleDisconnect(socket: RealtimeSocket): void {
