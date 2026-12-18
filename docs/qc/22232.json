@@ -2,20 +2,45 @@
   "ticket": 22232,
   "title": "Màn đặt lại mật khẩu (S-03) và đổi mật khẩu lần đầu",
   "url": "http://redmine-ureru.jv-it.com.vn/issues/22232",
-  "parent": { "ticket": 22222, "title": "P1 Nền tảng" },
-  "accounts": ["T-STAFF-01 — nhân viên, có email", "T-FAC-01 — trưởng cơ sở (phát mật khẩu tạm)"],
+  "parent": {
+    "ticket": 22222,
+    "title": "P1 Nền tảng"
+  },
+  "accounts": [
+    "T-FAC-01 — trưởng cơ sở, có email (nhận email đặt lại)",
+    "T-STAFF-01 — nhân viên, không có email (nhận mật khẩu tạm)"
+  ],
   "criteria": [
-    { "id": "AC-1", "text": "Màn S-03 đúng UI; người không có email thấy hướng dẫn \"nhờ trưởng cơ sở đặt lại\"." },
-    { "id": "AC-2", "text": "Đăng nhập bằng mật khẩu tạm thì tự chuyển sang màn đổi mật khẩu." },
-    { "id": "AC-3", "text": "(thêm khi làm) Mở link trong email đặt lại thì đặt được mật khẩu mới và đăng nhập bằng mật khẩu đó." },
-    { "id": "AC-4", "text": "(thêm theo yêu cầu 18/12) Màn nhập mã 2 bước có link quay về màn đăng nhập." }
+    {
+      "id": "AC-1",
+      "text": "Màn S-03 đúng UI; người không có email thấy hướng dẫn \"nhờ trưởng cơ sở đặt lại\"."
+    },
+    {
+      "id": "AC-2",
+      "text": "Đăng nhập bằng mật khẩu tạm thì tự chuyển sang màn đổi mật khẩu."
+    },
+    {
+      "id": "AC-3",
+      "text": "(thêm khi làm) Mở link trong email đặt lại thì đặt được mật khẩu mới và đăng nhập bằng mật khẩu đó."
+    },
+    {
+      "id": "AC-4",
+      "text": "(thêm theo yêu cầu 18/12) Màn nhập mã 2 bước có link quay về màn đăng nhập."
+    }
   ],
   "cases": [
     {
-      "id": "TC-22232-01", "title": "Màn Quên mật khẩu đúng bản UI", "ac": ["AC-1"],
-      "type": "UI", "priority": "Medium",
+      "id": "TC-22232-01",
+      "title": "Màn Quên mật khẩu đúng bản UI",
+      "ac": [
+        "AC-1"
+      ],
+      "type": "UI",
+      "priority": "Medium",
       "precondition": "Chưa login. Điện thoại hoặc trình duyệt rộng 375px.",
-      "steps": ["Ở màn đăng nhập bấm \"パスワードをお忘れの方\" (Quên mật khẩu)"],
+      "steps": [
+        "Ở màn đăng nhập bấm \"パスワードをお忘れの方\" (Quên mật khẩu)"
+      ],
       "expected": [
         "Tiêu đề \"パスワード再設定\" (Đặt lại mật khẩu), dòng mô tả, ô \"職員番号\" (Mã nhân viên), button \"再設定メールを送信\" (Gửi email đặt lại)",
         "Hộp nền xanh nhạt: \"メールアドレスを登録していない場合は、施設長に再設定を依頼してください。\" (Chưa đăng ký email thì nhờ trưởng cơ sở đặt lại)",
@@ -24,17 +49,34 @@
       "auto": "frontend/__tests__/forgot-password.test.tsx"
     },
     {
-      "id": "TC-22232-02", "title": "Để trống mã nhân viên", "ac": ["AC-1"],
-      "type": "Empty input", "priority": "Low",
-      "steps": ["Mở màn Quên mật khẩu", "Không nhập gì, bấm \"再設定メールを送信\""],
+      "id": "TC-22232-02",
+      "title": "Để trống mã nhân viên",
+      "ac": [
+        "AC-1"
+      ],
+      "type": "Empty input",
+      "priority": "Low",
+      "steps": [
+        "Mở màn Quên mật khẩu",
+        "Không nhập gì, bấm \"再設定メールを送信\""
+      ],
       "expected": "Hiện báo lỗi dưới ô mã nhân viên, không có thông báo đã gửi",
       "auto": "frontend/__tests__/forgot-password.test.tsx"
     },
     {
-      "id": "TC-22232-03", "title": "Gửi email đặt lại", "ac": ["AC-1", "AC-3"],
-      "type": "Happy path", "priority": "High",
+      "id": "TC-22232-03",
+      "title": "Gửi email đặt lại",
+      "ac": [
+        "AC-1",
+        "AC-3"
+      ],
+      "type": "Happy path",
+      "priority": "High",
       "precondition": "Email đặt lại không gửi ra hộp thư thật: đọc ở hộp thư test của trang test (mục Môi trường test cho QC, làm ở #22234). Chưa có hộp thư test → ghi Pending.",
-      "steps": ["Mở màn Quên mật khẩu", "Nhập T-STAFF-01, bấm \"再設定メールを送信\""],
+      "steps": [
+        "Mở màn Quên mật khẩu",
+        "Nhập T-FAC-01, bấm \"再設定メールを送信\""
+      ],
       "expected": [
         "Hiện \"再設定用のメールを送信しました。メールをご確認ください。\" (Đã gửi email đặt lại)",
         "Hộp thư test có email \"パスワード再設定\" chứa link, ghi hết hạn sau 60 phút"
@@ -42,76 +84,157 @@
       "auto": "frontend/__tests__/forgot-password.test.tsx"
     },
     {
-      "id": "TC-22232-04", "title": "Mã nhân viên không tồn tại vẫn báo giống hệt", "ac": ["AC-1"],
-      "type": "Invalid input", "priority": "Medium",
-      "steps": ["Mở màn Quên mật khẩu", "Nhập mã không có (vd ZZZ-99999), bấm gửi"],
+      "id": "TC-22232-04",
+      "title": "Mã nhân viên không tồn tại vẫn báo giống hệt",
+      "ac": [
+        "AC-1"
+      ],
+      "type": "Invalid input",
+      "priority": "Medium",
+      "steps": [
+        "Mở màn Quên mật khẩu",
+        "Nhập mã không có (vd ZZZ-99999), bấm gửi"
+      ],
       "expected": "Hiện đúng câu đã gửi như TC-22232-03 (không cho biết mã có tồn tại hay không); không có email nào được gửi",
       "auto": "backend/test/password.e2e-spec.ts"
     },
     {
-      "id": "TC-22232-05", "title": "Đặt mật khẩu mới từ link email", "ac": ["AC-3"],
-      "type": "Happy path", "priority": "High",
+      "id": "TC-22232-05",
+      "title": "Đặt mật khẩu mới từ link email",
+      "ac": [
+        "AC-3"
+      ],
+      "type": "Happy path",
+      "priority": "High",
       "precondition": "Làm TC-22232-03 trước.",
-      "steps": ["Mở link trong email", "Nhập mật khẩu mới hợp lệ vào 2 ô (giống nhau)", "Bấm \"変更する\"", "Về màn đăng nhập, login T-STAFF-01 bằng mật khẩu mới"],
-      "data": "Mật khẩu mới: 8 ký tự trở lên, có chữ thường, chữ hoa và số",
-      "expected": ["Hiện \"パスワードを変更しました。\" (Đã đổi mật khẩu)", "Login bằng mật khẩu mới vào được; mật khẩu cũ không vào được"],
+      "steps": [
+        "Mở link trong email",
+        "Nhập mật khẩu mới hợp lệ vào 2 ô (giống nhau)",
+        "Bấm \"変更する\"",
+        "Về màn đăng nhập, login T-FAC-01 bằng mật khẩu mới (rồi nhập mã 2 bước)"
+      ],
+      "data": "Mật khẩu mới: 8 ký tự trở lên, có 3 trong 4 loại (chữ thường, chữ hoa, số, ký hiệu), vd dạng Abcdef12",
+      "expected": [
+        "Hiện \"パスワードを変更しました。\" (Đã đổi mật khẩu)",
+        "Login bằng mật khẩu mới vào được; mật khẩu cũ không vào được"
+      ],
       "auto": "frontend/__tests__/reset-password.test.tsx"
     },
     {
-      "id": "TC-22232-06", "title": "Link đặt lại dùng lần 2 hoặc đã hết hạn", "ac": ["AC-3"],
-      "type": "State", "priority": "Medium",
+      "id": "TC-22232-06",
+      "title": "Link đặt lại dùng lần 2 hoặc đã hết hạn",
+      "ac": [
+        "AC-3"
+      ],
+      "type": "State",
+      "priority": "Medium",
       "precondition": "Làm TC-22232-05 trước.",
-      "steps": ["Mở lại đúng link đã dùng", "Nhập mật khẩu mới, bấm \"変更する\""],
+      "steps": [
+        "Mở lại đúng link đã dùng",
+        "Nhập mật khẩu mới, bấm \"変更する\""
+      ],
       "expected": "Hiện câu link không hợp lệ hoặc đã hết hạn, có link để xin email đặt lại mới",
       "auto": "frontend/__tests__/reset-password.test.tsx"
     },
     {
-      "id": "TC-22232-07", "title": "Mật khẩu mới không khớp hoặc quá yếu", "ac": ["AC-3"],
-      "type": "Invalid input", "priority": "Medium",
+      "id": "TC-22232-07",
+      "title": "Mật khẩu mới không khớp hoặc quá yếu",
+      "ac": [
+        "AC-3"
+      ],
+      "type": "Invalid input",
+      "priority": "Medium",
       "precondition": "Mở link đặt lại còn hạn.",
-      "steps": ["Nhập 2 ô khác nhau, bấm \"変更する\"", "Nhập 2 ô giống nhau nhưng chỉ 7 ký tự, bấm \"変更する\""],
-      "expected": ["Lần 1: \"新しいパスワードが一致しません。\" (Mật khẩu mới không khớp)", "Lần 2: câu báo mật khẩu chưa đủ mạnh; link vẫn dùng được sau đó"],
+      "steps": [
+        "Nhập 2 ô khác nhau, bấm \"変更する\"",
+        "Nhập 2 ô giống nhau nhưng chỉ 7 ký tự, bấm \"変更する\""
+      ],
+      "expected": [
+        "Lần 1: \"新しいパスワードが一致しません。\" (Mật khẩu mới không khớp)",
+        "Lần 2: câu báo mật khẩu chưa đủ mạnh; link vẫn dùng được sau đó"
+      ],
       "auto": "frontend/__tests__/reset-password.test.tsx"
     },
     {
-      "id": "TC-22232-08", "title": "Login bằng mật khẩu tạm thì bắt đổi mật khẩu", "ac": ["AC-2"],
-      "type": "Happy path", "priority": "High",
-      "precondition": "T-FAC-01 phát mật khẩu tạm cho T-STAFF-01 (màn A-04 chưa có: nhờ dev phát qua API, xem tech).",
-      "steps": ["Login T-STAFF-01 bằng mật khẩu tạm"],
+      "id": "TC-22232-08",
+      "title": "Login bằng mật khẩu tạm thì bắt đổi mật khẩu",
+      "ac": [
+        "AC-2"
+      ],
+      "type": "Happy path",
+      "priority": "High",
+      "precondition": "Trưởng cơ sở T-FAC-01 phát mật khẩu tạm cho T-STAFF-01 (màn A-04 chưa có: nhờ dev phát qua API, xem tech).",
+      "steps": [
+        "Login T-STAFF-01 bằng mật khẩu tạm"
+      ],
       "expected": "Tự chuyển sang màn \"パスワード変更\" (Đổi mật khẩu) có câu giải thích phải đặt mật khẩu mới để tiếp tục; không vào được màn hình chính",
       "tech": "POST /users/:id/temporary-password (#22230); login trả passwordChangeRequired: true",
       "auto": "frontend/__tests__/change-password.test.tsx"
     },
     {
-      "id": "TC-22232-09", "title": "Đổi mật khẩu xong thì dùng app bình thường", "ac": ["AC-2"],
-      "type": "Happy path", "priority": "High",
+      "id": "TC-22232-09",
+      "title": "Đổi mật khẩu xong thì dùng app bình thường",
+      "ac": [
+        "AC-2"
+      ],
+      "type": "Happy path",
+      "priority": "High",
       "precondition": "Làm TC-22232-08 trước.",
-      "steps": ["Nhập mật khẩu tạm vào ô hiện tại, mật khẩu mới hợp lệ vào 2 ô", "Bấm \"変更する\"", "Đăng xuất rồi login bằng mật khẩu mới"],
-      "expected": ["Vào màn hình chính, hiện \"パスワードを変更しました。\"", "Login lại không bị bắt đổi mật khẩu nữa"],
+      "steps": [
+        "Nhập mật khẩu tạm vào ô hiện tại, mật khẩu mới hợp lệ vào 2 ô",
+        "Bấm \"変更する\"",
+        "Đăng xuất rồi login bằng mật khẩu mới"
+      ],
+      "expected": [
+        "Vào màn hình chính, hiện \"パスワードを変更しました。\"",
+        "Login lại không bị bắt đổi mật khẩu nữa"
+      ],
       "auto": "frontend/__tests__/change-password.test.tsx"
     },
     {
-      "id": "TC-22232-10", "title": "Sai mật khẩu hiện tại khi đổi", "ac": ["AC-2"],
-      "type": "Invalid input", "priority": "Medium",
+      "id": "TC-22232-10",
+      "title": "Sai mật khẩu hiện tại khi đổi",
+      "ac": [
+        "AC-2"
+      ],
+      "type": "Invalid input",
+      "priority": "Medium",
       "precondition": "Đang ở màn đổi mật khẩu bắt buộc (TC-22232-08).",
-      "steps": ["Nhập sai mật khẩu hiện tại, mật khẩu mới hợp lệ", "Bấm \"変更する\""],
+      "steps": [
+        "Nhập sai mật khẩu hiện tại, mật khẩu mới hợp lệ",
+        "Bấm \"変更する\""
+      ],
       "expected": "Hiện báo lỗi dưới ô mật khẩu hiện tại, ô đó được xoá, vẫn ở màn đổi mật khẩu",
       "tech": "400 CURRENT_PASSWORD_INVALID — tính là một lần đăng nhập sai",
       "auto": "frontend/__tests__/change-password.test.tsx"
     },
     {
-      "id": "TC-22232-11", "title": "Đăng xuất từ màn đổi mật khẩu bắt buộc", "ac": ["AC-2"],
-      "type": "State", "priority": "Low",
+      "id": "TC-22232-11",
+      "title": "Đăng xuất từ màn đổi mật khẩu bắt buộc",
+      "ac": [
+        "AC-2"
+      ],
+      "type": "State",
+      "priority": "Low",
       "precondition": "Đang ở màn đổi mật khẩu bắt buộc (TC-22232-08).",
-      "steps": ["Bấm \"ログアウト\" (Đăng xuất)"],
+      "steps": [
+        "Bấm \"ログアウト\" (Đăng xuất)"
+      ],
       "expected": "Về màn đăng nhập",
       "auto": "frontend/__tests__/change-password.test.tsx"
     },
     {
-      "id": "TC-22232-12", "title": "Từ màn nhập mã quay về đăng nhập", "ac": ["AC-4"],
-      "type": "Happy path", "priority": "Medium",
+      "id": "TC-22232-12",
+      "title": "Từ màn nhập mã quay về đăng nhập",
+      "ac": [
+        "AC-4"
+      ],
+      "type": "Happy path",
+      "priority": "Medium",
       "precondition": "Login T-FAC-01 đúng mật khẩu, đang ở màn nhập mã 2 bước.",
-      "steps": ["Bấm \"ログイン画面に戻る\" (Về màn hình đăng nhập)"],
+      "steps": [
+        "Bấm \"ログイン画面に戻る\" (Về màn hình đăng nhập)"
+      ],
       "expected": "Về màn đăng nhập, ô trống; bấm Back của trình duyệt không quay lại màn nhập mã cũ",
       "auto": "frontend/__tests__/verify.test.tsx"
     }
