@@ -204,6 +204,7 @@ describe('Login, sessions and force logout over HTTP (real test database)', () =
           displayName: user.displayName,
           role: 'staff',
         },
+        passwordChangeRequired: false,
       });
       const days = (Date.parse(res.body.expiresAt) - Date.now()) / 86_400_000;
       expect(days).toBeGreaterThan(29.9);
