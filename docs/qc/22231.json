@@ -68,6 +68,7 @@
     {
       "id": "TC-22231-07", "title": "Trưởng cơ sở thấy màn mã xác nhận, email bị che", "ac": ["AC-1", "AC-3"],
       "type": "Happy path", "priority": "High",
+      "precondition": "Email mã xác nhận của tài khoản test không gửi ra hộp thư thật: đọc ở hộp thư test của trang test (link ghi ở mục Môi trường test cho QC, làm ở #22234). Chưa có hộp thư test → ghi Pending.",
       "steps": ["Nhập mã T-FAC-01 và mật khẩu đúng", "Bấm \"ログイン\""],
       "expected": [
         "Sang màn \"確認コードを入力\" (Nhập mã xác nhận) có 6 ô số, ô tích \"この端末を30日間記憶する\" đã tích sẵn, button \"確認\", link \"コードを再送信\"",

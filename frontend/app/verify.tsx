@@ -1,9 +1,9 @@
 import { ERROR_CODES, MFA_CODE_LENGTH, TRUSTED_DEVICE_DAYS } from '@shisetsu/shared';
 import { Redirect } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
 import { ApiRequestError } from '../src/api/client';
-import { normalizeCode } from '../src/auth/code';
+import { CODE_INPUT_MAX_LENGTH, localDeadline, normalizeCode } from '../src/auth/code';
 import { errorMessageKey } from '../src/auth/error-message';
 import { homeHref } from '../src/auth/routes';
 import { useAuth } from '../src/auth/session';
@@ -41,10 +41,13 @@ export default function VerifyScreen() {
   const busy = useRef(false);
   const inputRef = useRef<TextInputInstance>(null);
 
-  const resendAt = Math.max(
-    challenge ? Date.parse(challenge.resendAvailableAt) || 0 : 0,
-    serverLockUntil,
+  // The server's resend time is turned into a wait counted on this device from the moment the
+  // challenge arrived, capped at the cooldown: a device clock that is off must not lock longer.
+  const challengeResendAt = useMemo(
+    () => (challenge ? localDeadline(challenge.resendAvailableAt) : 0),
+    [challenge],
   );
+  const resendAt = Math.max(challengeResendAt, serverLockUntil);
   const secondsLeft = Math.max(0, Math.ceil((resendAt - now) / 1000));
   const locked = secondsLeft > 0;
 
@@ -113,8 +116,8 @@ export default function VerifyScreen() {
     } catch (err) {
       if (leaveOn(err)) return;
       if (err instanceof ApiRequestError && err.code === ERROR_CODES.MFA_RESEND_TOO_SOON) {
-        const at = Date.parse(String(err.details?.resendAvailableAt ?? ''));
-        if (!Number.isNaN(at)) setServerLockUntil(at);
+        const at = localDeadline(String(err.details?.resendAvailableAt ?? ''));
+        if (at > 0) setServerLockUntil(at);
         setNow(Date.now());
       }
       setMessage({ key: errorMessageKey(err), tone: 'error' });
@@ -162,7 +165,8 @@ export default function VerifyScreen() {
           keyboardType="number-pad"
           textContentType="oneTimeCode"
           autoComplete="one-time-code"
-          maxLength={MFA_CODE_LENGTH}
+          // Room for pasted spaces / dashes ("482 913"); normalizeCode keeps at most 6 digits.
+          maxLength={CODE_INPUT_MAX_LENGTH}
           autoFocus
           caretHidden
           returnKeyType="done"

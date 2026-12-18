@@ -96,7 +96,8 @@ describe('S-02 two-step code screen', () => {
     expect(codeInput().props.keyboardType).toBe('number-pad');
     expect(codeInput().props.textContentType).toBe('oneTimeCode');
     expect(codeInput().props.autoComplete).toBe('one-time-code');
-    expect(codeInput().props.maxLength).toBe(6);
+    // Longer than 6 so a pasted "482 913" is not cut before the space is dropped.
+    expect(codeInput().props.maxLength).toBe(12);
   });
 
   it('confirm stays disabled with 5 digits and does nothing; 6 digits enable it', async () => {
@@ -293,6 +294,18 @@ describe('S-02 two-step code screen', () => {
     expect(resendMock).toHaveBeenCalledWith({ challengeId: 'challenge-1' });
     // The new code starts a new 60-second wait.
     expect(screen.getByRole('link', { name: T.resend })).toBeDisabled();
+  });
+
+  it('device clock 5 minutes behind the server → resend waits 60 seconds at most', async () => {
+    const start = new Date('2026-12-18T01:00:00.000Z').getTime();
+    jest.useFakeTimers({ now: start });
+    // The server's "60 s from its now" reads as 6 minutes ahead on this device's clock.
+    await openVerify(6 * 60);
+
+    expect(screen.getByRole('link', { name: T.resend })).toBeDisabled();
+    expect(screen.queryByText(/^(\d{3,})秒後に再送信できます$/)).toBeNull();
+    await act(() => jest.advanceTimersByTimeAsync(61_000));
+    expect(screen.getByRole('link', { name: T.resend })).toBeEnabled();
   });
 
   it('resend too soon (server) → the error text and the lock moves to the server time', async () => {
