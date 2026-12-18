@@ -7,7 +7,7 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-/// Đúng 4 vai trò, trùng `ROLES` trong @shisetsu/shared.
+/// Exactly 4 roles, same as `ROLES` in @shisetsu/shared.
 enum Role {
   hq_admin
   area_admin
@@ -17,7 +17,7 @@ enum Role {
   @@map("role")
 }
 
-/// Trùng FACILITY_TYPES trong @shisetsu/shared.
+/// Same as FACILITY_TYPES in @shisetsu/shared.
 enum FacilityType {
   headquarters
   area_office
@@ -59,7 +59,7 @@ model Region {
   @@map("regions")
 }
 
-/// CHECK facilities_region_required (trong migration): khu vực bắt buộc, trừ headquarters.
+/// CHECK facilities_region_required (in the migration): region required, except headquarters.
 model Facility {
   id            String         @id @default(uuid()) @db.Uuid
   code          String         @unique
@@ -77,37 +77,42 @@ model Facility {
   @@map("facilities")
 }
 
-/// Mỗi nhân viên đúng 1 cơ sở + 1 vai trò.
-/// CHECK users_admin_email_required (trong migration): vai trò khác staff bắt buộc email (không trống).
+/// Each employee has exactly 1 facility + 1 role.
+/// CHECK users_admin_email_required (in the migration): roles other than staff need a non-blank email.
 model User {
-  id                String           @id @default(uuid()) @db.Uuid
-  employeeCode      String           @unique @map("employee_code")
-  name              String
-  displayName       String?          @map("display_name")
-  email             String?          @unique
-  role              Role
-  title             String?
-  employmentType    EmploymentType   @default(full_time) @map("employment_type")
-  facilityId        String           @map("facility_id") @db.Uuid
-  facility          Facility         @relation("FacilityMembers", fields: [facilityId], references: [id])
-  status            UserStatus       @default(active)
-  lockDate          DateTime?        @map("lock_date") @db.Date
-  createdAt         DateTime         @default(now()) @map("created_at")
-  updatedAt         DateTime         @updatedAt @map("updated_at")
-  managedFacilities Facility[]       @relation("FacilityManager")
-  updatedSettings   AppSetting[]     @relation("AppSettingUpdatedBy")
-  failedLoginCount  Int              @default(0) @map("failed_login_count")
-  lockedAt          DateTime?        @map("locked_at") @db.Timestamptz
+  id                     String               @id @default(uuid()) @db.Uuid
+  employeeCode           String               @unique @map("employee_code")
+  name                   String
+  displayName            String?              @map("display_name")
+  email                  String?              @unique
+  role                   Role
+  title                  String?
+  employmentType         EmploymentType       @default(full_time) @map("employment_type")
+  facilityId             String               @map("facility_id") @db.Uuid
+  facility               Facility             @relation("FacilityMembers", fields: [facilityId], references: [id])
+  status                 UserStatus           @default(active)
+  lockDate               DateTime?            @map("lock_date") @db.Date
+  createdAt              DateTime             @default(now()) @map("created_at")
+  updatedAt              DateTime             @updatedAt @map("updated_at")
+  managedFacilities      Facility[]           @relation("FacilityManager")
+  updatedSettings        AppSetting[]         @relation("AppSettingUpdatedBy")
+  failedLoginCount       Int                  @default(0) @map("failed_login_count")
+  lockedAt               DateTime?            @map("locked_at") @db.Timestamptz
   /// 'too_many_failures' | 'admin' (LOCK_REASONS in @shisetsu/shared).
-  lockReason        String?          @map("lock_reason")
-  lastLoginAt       DateTime?        @map("last_login_at") @db.Timestamptz
+  lockReason             String?              @map("lock_reason")
+  lastLoginAt            DateTime?            @map("last_login_at") @db.Timestamptz
   /// Personal opt-in to two-step verification (switched on in S-18, later ticket).
-  twoFactorEnabled  Boolean          @default(false) @map("two_factor_enabled")
-  sessions          UserSession[]
-  loginChallenges   LoginChallenge[]
-  trustedDevices    TrustedDevice[]
-  auditActed        AuditLog[]       @relation("AuditActor")
-  auditTargeted     AuditLog[]       @relation("AuditTarget")
+  twoFactorEnabled       Boolean              @default(false) @map("two_factor_enabled")
+  /// Set by a temporary password (#22230): only the password change works until it is cleared.
+  passwordChangeRequired Boolean              @default(false) @map("password_change_required")
+  /// When the temporary password stops logging in; null when none was issued.
+  tempPasswordExpiresAt  DateTime?            @map("temp_password_expires_at") @db.Timestamptz
+  sessions               UserSession[]
+  loginChallenges        LoginChallenge[]
+  trustedDevices         TrustedDevice[]
+  passwordResetTokens    PasswordResetToken[]
+  auditActed             AuditLog[]           @relation("AuditActor")
+  auditTargeted          AuditLog[]           @relation("AuditTarget")
 
   @@map("users")
 }
@@ -170,6 +175,23 @@ model TrustedDevice {
   @@map("trusted_devices")
 }
 
+/// Emailed password reset link (#22230): only the SHA-256 of the token is stored. Usable once
+/// (`consumed_at`) until `expires_at`; a new link for the same user deletes the older rows.
+model PasswordResetToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique @map("token_hash")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz
+  ip         String?
+  device     String?
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
 /// Append-only audit trail (a trigger in the migration rejects UPDATE).
 /// facility_id has no FK on purpose: the log must outlive facility changes.
 model AuditLog {
@@ -190,8 +212,8 @@ model AuditLog {
   @@map("audit_logs")
 }
 
-/// Cài đặt hệ thống dạng khóa → giá trị JSON (vd `staff_can_create_group` = `{ "enabled": true }`).
-/// Không có dòng = giá trị mặc định (công tắc tắt).
+/// System settings as key → JSON value (e.g. `staff_can_create_group` = `{ "enabled": true }`).
+/// No row = the default value (switch off).
 model AppSetting {
   key         String   @id
   value       Json
