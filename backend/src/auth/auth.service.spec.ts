@@ -12,7 +12,7 @@ import type { MailMessage, MailSender } from '../mail/mail-sender';
 import type { AuthUser } from '../permissions/current-user';
 import type { ScopeService } from '../permissions/scope.service';
 import type { SettingsService, TwoFactorPolicy } from '../permissions/settings.service';
-import { AuthService, deviceOf } from './auth.service';
+import { AuthService, deviceOf, isTempPasswordExpired, type SelfContext } from './auth.service';
 import {
   codeExpiryOf,
   isChallengeUsable,
@@ -39,6 +39,8 @@ interface FakeUser {
   lastLoginAt: Date | null;
   email: string | null;
   twoFactorEnabled: boolean;
+  passwordChangeRequired: boolean;
+  tempPasswordExpiresAt: Date | null;
 }
 
 const PASSWORD = 'right-password';
@@ -60,6 +62,8 @@ function makeUser(over: Partial<FakeUser> = {}): FakeUser {
     lastLoginAt: null,
     email: 't-staff-01@example.com',
     twoFactorEnabled: false,
+    passwordChangeRequired: false,
+    tempPasswordExpiresAt: null,
     ...over,
   };
 }
@@ -189,6 +193,8 @@ function setup(
     lockDate: u.lockDate,
     email: u.email,
     twoFactorEnabled: u.twoFactorEnabled,
+    passwordChangeRequired: u.passwordChangeRequired,
+    tempPasswordExpiresAt: u.tempPasswordExpiresAt,
   });
 
   const userApi = {
@@ -383,6 +389,7 @@ describe('AuthService.login', () => {
         displayName: null,
         role: 'staff',
       },
+      passwordChangeRequired: false,
     });
     expect(t.users[0].failedLoginCount).toBe(0);
     expect(t.users[0].lastLoginAt).toBeInstanceOf(Date);
@@ -856,6 +863,7 @@ describe('AuthService two-step verification (#22229)', () => {
           displayName: null,
           role: 'hq_admin',
         },
+        passwordChangeRequired: false,
       });
       expect(t.users[0].lastLoginAt).toBeInstanceOf(Date);
       expect(t.trustedDevices.create).not.toHaveBeenCalled();
@@ -1160,5 +1168,163 @@ describe('deviceOf', () => {
     expect(deviceOf('', 'UA')).toBe('UA');
     expect(deviceOf(undefined, null)).toBeNull();
     expect(deviceOf('x'.repeat(150), null)).toHaveLength(100);
+  });
+});
+
+describe('AuthService.login with a temporary password (#22230)', () => {
+  const future = () => new Date(Date.now() + 86_400_000);
+  const past = () => new Date(Date.now() - 1000);
+
+  it('valid temporary password → session with passwordChangeRequired: true', async () => {
+    const t = setup({
+      users: [makeUser({ passwordChangeRequired: true, tempPasswordExpiresAt: future() })],
+    });
+    const res = await t.login();
+    expect(res).toMatchObject({ token: 'token-1', passwordChangeRequired: true });
+  });
+
+  it('expired temporary password, right password → 403 TEMP_PASSWORD_EXPIRED, not counted', async () => {
+    const t = setup({
+      users: [
+        makeUser({
+          passwordChangeRequired: true,
+          tempPasswordExpiresAt: past(),
+          failedLoginCount: 2,
+        }),
+      ],
+    });
+    await expectCode(t.login(), 403, ERROR_CODES.TEMP_PASSWORD_EXPIRED);
+    expect(t.users[0].failedLoginCount).toBe(2);
+    expect(t.sessions).toEqual([]);
+    expect(t.audit).toEqual([
+      expect.objectContaining({
+        action: 'login_blocked',
+        details: { reason: 'temp_password_expired' },
+      }),
+    ]);
+  });
+
+  it('expired temporary password, wrong password → the usual 401, counted', async () => {
+    const t = setup({
+      users: [makeUser({ passwordChangeRequired: true, tempPasswordExpiresAt: past() })],
+    });
+    t.setVerifier('invalid');
+    await expectCode(t.login('wrong'), 401, ERROR_CODES.INVALID_CREDENTIALS);
+    expect(t.users[0].failedLoginCount).toBe(1);
+  });
+
+  it('temporary password expiring while the code is on its way → 403 TEMP_PASSWORD_EXPIRED', async () => {
+    const t = setup({
+      users: [
+        makeUser({
+          role: 'hq_admin',
+          passwordChangeRequired: true,
+          tempPasswordExpiresAt: future(),
+        }),
+      ],
+    });
+    const challenge = (await t.login()) as MfaChallengeResponse;
+    t.users[0].tempPasswordExpiresAt = past();
+    await expectCode(
+      t.service.verifyMfa({ challengeId: challenge.challengeId, code: t.codeInMail() }, t.ctx),
+      403,
+      ERROR_CODES.TEMP_PASSWORD_EXPIRED,
+    );
+    expect(t.sessions).toEqual([]);
+  });
+});
+
+describe('isTempPasswordExpired', () => {
+  const now = new Date('2026-12-18T00:00:00Z');
+
+  it.each([
+    ['no temporary password', false, null, false],
+    ['flag without a date', true, null, false],
+    ['one second left', true, new Date(now.getTime() + 1000), false],
+    ['exactly now', true, now, true],
+    ['past', true, new Date(now.getTime() - 1000), true],
+    ['old date but flag cleared', false, new Date(now.getTime() - 1000), false],
+  ])('%s → %s', (_label, passwordChangeRequired, tempPasswordExpiresAt, expected) => {
+    expect(isTempPasswordExpired({ passwordChangeRequired, tempPasswordExpiresAt }, now)).toBe(
+      expected,
+    );
+  });
+});
+
+describe('AuthService.checkCurrentPassword (#22230)', () => {
+  const selfOf = (u: FakeUser): SelfContext => ({
+    ip: '203.0.113.9',
+    device: 'Pixel',
+    actorUserId: u.id,
+    targetUserId: u.id,
+    facilityId: u.facilityId,
+  });
+  const check = (t: ReturnType<typeof setup>, password = PASSWORD) =>
+    t.service.checkCurrentPassword(
+      { ...t.users[0], role: 'staff' } as never,
+      password,
+      selfOf(t.users[0]),
+    );
+
+  it('right password → resolves and clears the failure streak', async () => {
+    const t = setup({ users: [makeUser({ failedLoginCount: 3 })] });
+    await expect(check(t)).resolves.toBeUndefined();
+    expect(t.users[0].failedLoginCount).toBe(0);
+    expect(t.verifier.verify).toHaveBeenCalledWith({
+      username: 'T-STAFF-01',
+      password: PASSWORD,
+      ip: '203.0.113.9',
+    });
+  });
+
+  it('mfa_required from Auth0 counts as right', async () => {
+    const t = setup({ users: [makeUser({ failedLoginCount: 1 })] });
+    t.setVerifier('mfa_required');
+    await expect(check(t)).resolves.toBeUndefined();
+    expect(t.users[0].failedLoginCount).toBe(0);
+  });
+
+  it('wrong password → 400 CURRENT_PASSWORD_INVALID, counted, login_failed audited', async () => {
+    const t = setup();
+    t.setVerifier('invalid');
+    await expectCode(check(t, 'wrong'), 400, ERROR_CODES.CURRENT_PASSWORD_INVALID);
+    expect(t.users[0].failedLoginCount).toBe(1);
+    expect(t.audit).toEqual([
+      expect.objectContaining({
+        action: 'login_failed',
+        device: 'Pixel',
+        details: { reason: 'invalid_current_password', failedCount: 1 },
+      }),
+    ]);
+    expect(JSON.stringify(t.audit)).not.toContain('wrong');
+  });
+
+  it('the N-th wrong password locks the account and ends its sessions → 403 ACCOUNT_LOCKED', async () => {
+    const t = setup({ users: [makeUser({ failedLoginCount: 4 })] });
+    t.sessions.push({ userId: UUID, token: 'live', revoked: false });
+    t.setVerifier('invalid');
+    await expectCode(check(t, 'wrong'), 403, ERROR_CODES.ACCOUNT_LOCKED);
+    expect(t.users[0]).toMatchObject({ status: 'locked', lockReason: 'too_many_failures' });
+    expect(t.sessions[0].revoked).toBe(true);
+  });
+
+  it('Auth0 unavailable → 503, not counted', async () => {
+    const t = setup({ users: [makeUser({ failedLoginCount: 2 })] });
+    t.setVerifier(new ServiceUnavailableException('down'));
+    await expect(check(t)).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(t.users[0].failedLoginCount).toBe(2);
+  });
+
+  it('Auth0 block → 403 ACCOUNT_LOCKED, not counted', async () => {
+    const t = setup();
+    t.setVerifier('too_many_attempts');
+    await expectCode(check(t), 403, ERROR_CODES.ACCOUNT_LOCKED);
+    expect(t.users[0].failedLoginCount).toBe(0);
+  });
+
+  it('account already locked → 403 ACCOUNT_LOCKED without asking Auth0', async () => {
+    const t = setup({ users: [makeUser({ status: 'locked' })] });
+    await expectCode(check(t), 403, ERROR_CODES.ACCOUNT_LOCKED);
+    expect(t.verifier.verify).not.toHaveBeenCalled();
   });
 });

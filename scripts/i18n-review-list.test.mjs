@@ -110,7 +110,9 @@ test('loadSources adds the server email texts under email.*', () => {
   const keys = buildRows(ja, vi).map((r) => r[2]);
   assert.ok(keys.includes('email.mfaCode.subject'));
   assert.ok(keys.includes('email.mfaCode.body'));
-  assert.equal(keys.at(-1), 'email.mfaCode.body');
+  assert.ok(keys.includes('email.passwordReset.subject'));
+  assert.ok(keys.includes('email.passwordReset.body'));
+  assert.equal(keys.at(-1), 'email.passwordReset.body');
 });
 
 test('committed review CSV matches the current locale files', () => {

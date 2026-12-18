@@ -29,3 +29,13 @@ export function mfaCodeEmail(
   const t = EMAIL_TEXTS[locale].mfaCode;
   return { subject: t.subject, text: fill(t.body, { code, minutes }) };
 }
+
+/** Email carrying a password reset link. Japanese unless told otherwise. */
+export function passwordResetEmail(
+  url: string,
+  minutes: number,
+  locale: EmailLocale = 'ja',
+): EmailContent {
+  const t = EMAIL_TEXTS[locale].passwordReset;
+  return { subject: t.subject, text: fill(t.body, { url, minutes }) };
+}

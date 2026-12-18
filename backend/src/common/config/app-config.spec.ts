@@ -21,6 +21,7 @@ describe('loadConfig', () => {
         auth: null,
         from: 'no-reply@shisetsu.local',
       },
+      appWebUrl: 'http://localhost:8081',
     });
   });
 
@@ -97,6 +98,33 @@ describe('loadConfig', () => {
 
     it.each(['0', '366', '1.5', 'abc', '-3'])('rejects %s', (value) => {
       expect(() => loadConfig({ SESSION_TTL_DAYS: value })).toThrow(/SESSION_TTL_DAYS/);
+    });
+  });
+
+  describe('APP_WEB_URL', () => {
+    it('drops a trailing slash', () => {
+      expect(loadConfig({ APP_WEB_URL: 'https://app.example.co.jp/' }).appWebUrl).toBe(
+        'https://app.example.co.jp',
+      );
+    });
+
+    it('keeps a path prefix', () => {
+      expect(loadConfig({ APP_WEB_URL: 'https://example.co.jp/talk' }).appWebUrl).toBe(
+        'https://example.co.jp/talk',
+      );
+    });
+
+    it('empty → the dev default', () => {
+      expect(loadConfig({ APP_WEB_URL: ' ' }).appWebUrl).toBe('http://localhost:8081');
+    });
+
+    it.each([
+      'app.example.co.jp',
+      'ftp://app.example.co.jp',
+      'https://x.jp/?a=1',
+      'https://x.jp/#a',
+    ])('rejects %s', (value) => {
+      expect(() => loadConfig({ APP_WEB_URL: value })).toThrow(/APP_WEB_URL/);
     });
   });
 

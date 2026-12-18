@@ -8,6 +8,12 @@ export interface AuthUser {
   facilityId: string;
   /** Region of the user's facility; 本社 (headquarters) → null. */
   regionId: string | null;
+  /**
+   * true = logged in with a temporary password: only routes marked
+   * `@AllowPasswordChangeRequired()` work until the password is changed. Set by the session
+   * resolver; absent counts as false.
+   */
+  passwordChangeRequired?: boolean;
 }
 
 /** Scope of the object being acted on (used by `PermissionsService.can`). */

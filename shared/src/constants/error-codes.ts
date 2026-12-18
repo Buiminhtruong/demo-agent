@@ -16,6 +16,18 @@ export const ERROR_CODES = {
   MFA_RESEND_TOO_SOON: 'MFA_RESEND_TOO_SOON',
   /** A code is required but the account has no email address. */
   MFA_UNAVAILABLE: 'MFA_UNAVAILABLE',
+  /** New password breaks the policy, or Auth0 refused it (history, dictionary...). */
+  PASSWORD_TOO_WEAK: 'PASSWORD_TOO_WEAK',
+  /** New password equals the current one. */
+  PASSWORD_SAME_AS_CURRENT: 'PASSWORD_SAME_AS_CURRENT',
+  /** Wrong current password on a password change (counted like a failed login). */
+  CURRENT_PASSWORD_INVALID: 'CURRENT_PASSWORD_INVALID',
+  /** Reset link unknown, used, expired, or the account is no longer active. */
+  RESET_TOKEN_INVALID: 'RESET_TOKEN_INVALID',
+  /** Right temporary password but past its validity: ask the manager for a new one. */
+  TEMP_PASSWORD_EXPIRED: 'TEMP_PASSWORD_EXPIRED',
+  /** Logged in with a temporary password: change it before using other APIs. */
+  PASSWORD_CHANGE_REQUIRED: 'PASSWORD_CHANGE_REQUIRED',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

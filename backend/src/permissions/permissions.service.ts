@@ -90,6 +90,7 @@ export class PermissionsService {
    * Loads a user as AuthUser; missing, `status` ≠ active (locked/retired), or `lockDate` today or
    * earlier in Japan time (Asia/Tokyo) → null.
    * The session resolver uses this so that a locked user gets 401 on the next request.
+   * `passwordChangeRequired` comes along for PasswordChangeGuard.
    */
   async loadAuthUser(userId: string): Promise<AuthUser | null> {
     const user = await this.prisma.user.findUnique({
@@ -100,6 +101,7 @@ export class PermissionsService {
         facilityId: true,
         status: true,
         lockDate: true,
+        passwordChangeRequired: true,
         facility: { select: { regionId: true } },
       },
     });
@@ -110,6 +112,7 @@ export class PermissionsService {
       role: user.role,
       facilityId: user.facilityId,
       regionId: user.facility.regionId,
+      passwordChangeRequired: user.passwordChangeRequired,
     };
   }
 

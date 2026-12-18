@@ -32,6 +32,8 @@ export interface LoginSuccessResponse {
     displayName: string | null;
     role: string;
   };
+  /** true after a login with a temporary password: only the password change works until then. */
+  passwordChangeRequired: boolean;
 }
 
 /** Password was right but a code was emailed: no token yet (POST /auth/mfa/verify next). */

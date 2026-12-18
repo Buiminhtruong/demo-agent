@@ -20,7 +20,7 @@ import { PrismaService } from '../common/prisma/prisma.service';
 import type { AuthUser } from '../permissions/current-user';
 import { ScopeService } from '../permissions/scope.service';
 
-/** Vai trò ↔ loại cơ sở được phép (staff ở mọi loại). */
+/** Role ↔ allowed facility types (staff in every type). */
 const ALLOWED_FACILITY_TYPES: Record<Role, readonly FacilityType[]> = {
   hq_admin: ['headquarters'],
   area_admin: ['area_office'],
@@ -28,22 +28,24 @@ const ALLOWED_FACILITY_TYPES: Record<Role, readonly FacilityType[]> = {
   staff: ['headquarters', 'area_office', 'care'],
 };
 
-/** Mã lý do trong message của lỗi VALIDATION (filter đổi BadRequest → `{ code: 'VALIDATION' }`). */
+/** Reason codes in the message of a VALIDATION error (the filter maps BadRequest → `{ code: 'VALIDATION' }`). */
 export const USER_ERRORS = {
   FACILITY_NOT_FOUND: 'FACILITY_NOT_FOUND',
   FACILITY_CLOSED: 'FACILITY_CLOSED',
   ROLE_FACILITY_MISMATCH: 'ROLE_FACILITY_MISMATCH',
   DUPLICATE: 'DUPLICATE',
   CONSTRAINT_VIOLATION: 'CONSTRAINT_VIOLATION',
-  /** Tự khóa / mở khóa chính mình. */
+  /** Locking / unlocking oneself. */
   SELF_LOCK: 'SELF_LOCK',
-  /** Người đã nghỉ việc: không khóa / mở khóa được. */
+  /** Retired employee: cannot be locked / unlocked or get a temporary password. */
   RETIRED: 'RETIRED',
+  /** Issuing a temporary password to oneself (use the password change instead). */
+  SELF_TEMP_PASSWORD: 'SELF_TEMP_PASSWORD',
 } as const;
 
 const ADMIN_LOCK: LockReason = 'admin';
 
-/** Thứ bậc vai trò (số lớn = cao hơn) cho thao tác khóa. */
+/** Role rank (higher number = higher role) for locking. */
 const ROLE_RANK: Record<Role, number> = {
   hq_admin: 4,
   area_admin: 3,
@@ -51,7 +53,7 @@ const ROLE_RANK: Record<Role, number> = {
   staff: 1,
 };
 
-/** Một dòng nhân viên trên màn quản trị (A-03/A-04). */
+/** One employee row of the admin screens (A-03/A-04). */
 export interface AdminUserRow {
   id: string;
   employeeCode: string;
@@ -84,7 +86,10 @@ const ADMIN_USER_SELECT = {
 
 type AdminUserRecord = Prisma.UserGetPayload<{ select: typeof ADMIN_USER_SELECT }>;
 
-/** Vai trò mà actor được khóa/mở: hq_admin → mọi vai trò; còn lại → chỉ vai trò thấp hơn mình. */
+/**
+ * Roles the actor may lock/unlock (and issue temporary passwords to): hq_admin → every role;
+ * others → only roles below their own.
+ */
 export function lockableRoles(actorRole: Role): Role[] {
   const all = Object.keys(ROLE_RANK) as Role[];
   if (actorRole === 'hq_admin') return all;
@@ -109,7 +114,7 @@ function toAdminRow(u: AdminUserRecord): AdminUserRow {
 
 const uuidSchema = z.uuid();
 
-/** Chỉ liệt kê trường + loại lỗi, không đưa giá trị người dùng nhập vào message. */
+/** Lists fields + issue kinds only; never puts typed values in the message. */
 function describeIssues(issues: z.core.$ZodIssue[]): string {
   const parts = issues.map((i) => {
     const reason = i.code === 'custom' ? i.message : i.code;
@@ -118,7 +123,7 @@ function describeIssues(issues: z.core.$ZodIssue[]): string {
   return `Invalid fields: ${parts.join(', ')}`;
 }
 
-/** Lỗi CHECK của Postgres (23514): Prisma báo bằng P2004 hoặc lỗi không phân loại. */
+/** Postgres CHECK violation (23514): Prisma reports P2004 or an unclassified error. */
 export function isCheckViolation(err: unknown): boolean {
   if (err instanceof Prisma.PrismaClientKnownRequestError) return err.code === 'P2004';
   if (err instanceof Prisma.PrismaClientUnknownRequestError) {
@@ -137,8 +142,8 @@ export class UsersService {
   ) {}
 
   /**
-   * Danh sách nhân viên trong phạm vi `account.manage` của actor, sắp theo mã NV, chia trang (≤ 50).
-   * Không có quyền → 403; query sai → 400; lọc theo cơ sở ngoài phạm vi → 404.
+   * Employees within the actor's `account.manage` scope, sorted by employee code, paged (≤ 50).
+   * No permission → 403; bad query → 400; filter on a facility out of scope → 404.
    */
   async listForAdmin(actor: AuthUser, query: unknown): Promise<AdminUserPage> {
     const facilityScope = await this.manageScope(actor);
@@ -172,25 +177,25 @@ export class UsersService {
     return { items: rows.map(toAdminRow), total, page, pageSize };
   }
 
-  /** Chi tiết một nhân viên; ngoài phạm vi hoặc không tồn tại → 404; không có quyền → 403. */
+  /** One employee; out of scope or missing → 404; no permission → 403. */
   async getForAdmin(actor: AuthUser, userId: string): Promise<AdminUserRow> {
     const facilityScope = await this.manageScope(actor);
     return toAdminRow(await this.findInScope(facilityScope, userId));
   }
 
   /**
-   * Khóa (`locked`) / mở khóa (`active`) một nhân viên.
-   * 403 không có quyền; 404 ngoài phạm vi / không tồn tại / vai trò bằng hoặc cao hơn actor (trừ
-   * hq_admin); 400 SELF_LOCK khi tự thao tác chính mình; 400 RETIRED khi người đó đã nghỉ việc.
-   * Câu ghi tự mang lại mọi điều kiện (phạm vi, chưa nghỉ, vai trò được phép): đối tượng đổi giữa lúc
-   * đọc và lúc ghi → 0 dòng → 404, không ghi gì.
+   * Locks (`locked`) / unlocks (`active`) an employee.
+   * 403 no permission; 404 out of scope / missing / role equal to or above the actor (except
+   * hq_admin); 400 SELF_LOCK on oneself; 400 RETIRED when the person has retired.
+   * The write repeats every condition (scope, not retired, allowed role): if the target changes
+   * between the read and the write → 0 rows → 404, nothing written.
    */
   async setLocked(actor: AuthUser, userId: string, locked: boolean): Promise<AdminUserRow> {
     const facilityScope = await this.manageScope(actor);
     if (typeof locked !== 'boolean') throw new BadRequestException('Invalid fields: locked');
     if (userId === actor.id) throw new BadRequestException(USER_ERRORS.SELF_LOCK);
 
-    // Đọc trước chỉ để trả lỗi rõ (404 / RETIRED); quyết định thật nằm ở điều kiện của câu ghi.
+    // Read first only for a clear error (404 / RETIRED); the real decision is the write's condition.
     const target = await this.findInScope(facilityScope, userId);
     const allowedRoles = lockableRoles(actor.role);
     if (!allowedRoles.includes(target.role)) throw new NotFoundException('Not found');
@@ -225,14 +230,14 @@ export class UsersService {
     return toAdminRow(await this.findInScope(facilityScope, target.id));
   }
 
-  /** Phạm vi cơ sở của quyền quản lý tài khoản; không có ở đâu cả → 403. */
+  /** Facility scope of the account management permission; none anywhere → 403. */
   private async manageScope(actor: AuthUser): Promise<Prisma.FacilityWhereInput> {
     const where = await this.scope.facilityWhere(actor, 'account.manage');
     if (!where) throw new ForbiddenException('Permission denied');
     return where;
   }
 
-  /** Tìm nhân viên kèm điều kiện phạm vi ngay trong câu truy vấn; id sai dạng / không thấy → 404. */
+  /** Finds an employee with the scope condition in the query; malformed id / not found → 404. */
   private async findInScope(
     facilityScope: Prisma.FacilityWhereInput,
     userId: string,
@@ -246,7 +251,7 @@ export class UsersService {
     return user;
   }
 
-  /** Tạo một nhân viên: kiểm dữ liệu nhập + quy tắc vai trò ↔ loại cơ sở; lỗi dữ liệu → BadRequest (VALIDATION). */
+  /** Creates an employee: checks the input + role ↔ facility type rule; bad data → BadRequest (VALIDATION). */
   async create(input: unknown): Promise<User> {
     const parsed = userInputSchema.safeParse(input);
     if (!parsed.success) throw new BadRequestException(describeIssues(parsed.error.issues));

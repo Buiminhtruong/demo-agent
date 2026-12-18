@@ -1,0 +1,45 @@
+{
+  "ticket": 22230,
+  "title": "Đặt lại và đổi mật khẩu, mật khẩu tạm",
+  "url": "http://redmine-ureru.jv-it.com.vn/issues/22230",
+  "parent": { "ticket": 22222, "title": "P1 Nền tảng" },
+  "manual": false,
+  "later": { "ticket": 22232, "title": "Màn đặt lại mật khẩu (S-03) và đổi mật khẩu lần đầu", "screen": "S-03 Đặt lại mật khẩu / Đổi mật khẩu; A-04 Đặt lại mật khẩu (#22274)" },
+  "criteria": [
+    {
+      "id": "AC-1",
+      "text": "Người có email bấm \"Quên mật khẩu\" thì nhận link đặt lại.",
+      "auto": [
+        "Người có email nhận email có link; mở link đặt mật khẩu mới rồi đăng nhập được bằng mật khẩu mới",
+        "Link dùng một lần, hết hạn sau 60 phút; mã nhân viên không có hoặc không có email trả cùng một câu trả lời"
+      ]
+    },
+    {
+      "id": "AC-2",
+      "text": "Trưởng cơ sở lấy được mật khẩu tạm cho nhân viên cơ sở mình.",
+      "auto": [
+        "Trưởng cơ sở nhận mật khẩu tạm cho nhân viên cơ sở mình",
+        "Nhân viên cơ sở khác, người cùng hoặc cao vai trò, chính mình đều bị từ chối"
+      ]
+    },
+    {
+      "id": "AC-3",
+      "text": "Đăng nhập bằng mật khẩu tạm thì bắt buộc đổi mật khẩu trước khi dùng.",
+      "auto": [
+        "Đăng nhập bằng mật khẩu tạm chỉ đổi mật khẩu hoặc đăng xuất được, chức năng khác bị chặn",
+        "Đổi xong dùng bình thường; mật khẩu tạm quá 7 ngày bị từ chối"
+      ]
+    },
+    {
+      "id": "AC-4",
+      "text": "Người đang đăng nhập đổi được mật khẩu của mình (nhập đúng mật khẩu hiện tại).",
+      "auto": ["Sai mật khẩu hiện tại hoặc mật khẩu mới quá yếu bị từ chối; đổi xong các máy khác bị đăng xuất"]
+    },
+    {
+      "id": "AC-5",
+      "text": "Yêu cầu đặt lại, đặt lại xong, phát mật khẩu tạm, đổi mật khẩu được ghi nhật ký kiểm toán (không ghi mật khẩu).",
+      "auto": ["Nhật ký có đủ các việc trên kèm người làm, IP, thiết bị; không có mật khẩu hay link"]
+    }
+  ],
+  "cases": []
+}

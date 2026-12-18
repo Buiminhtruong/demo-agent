@@ -14,6 +14,8 @@ export const DEFAULT_SESSION_TTL_DAYS = 30;
 export const DEFAULT_MAIL_SMTP_HOST = 'localhost';
 export const DEFAULT_MAIL_SMTP_PORT = 1025;
 export const DEFAULT_MAIL_FROM = 'no-reply@shisetsu.local';
+/** Web app address used in emailed links (Expo web dev server). */
+export const DEFAULT_APP_WEB_URL = 'http://localhost:8081';
 
 const blankToUndefined = (v: unknown): unknown =>
   typeof v === 'string' && v.trim() === '' ? undefined : v;
@@ -57,6 +59,14 @@ const envSchema = z.object({
   MAIL_SMTP_USER: optionalText,
   MAIL_SMTP_PASS: optionalText,
   MAIL_FROM: optionalText.pipe(z.email('must be an email address').default(DEFAULT_MAIL_FROM)),
+  // Base of links in emails (e.g. password reset): http(s), no query or fragment.
+  APP_WEB_URL: optionalText.pipe(
+    z
+      .string()
+      .regex(/^https?:\/\/[^\s?#]+$/i, 'must be an http(s) URL without query or fragment')
+      .transform((v) => v.replace(/\/+$/, ''))
+      .default(DEFAULT_APP_WEB_URL),
+  ),
 });
 
 export interface Auth0Config {
@@ -83,6 +93,8 @@ export interface AppConfig {
   auth0: Auth0Config | null;
   sessionTtlDays: number;
   mail: MailConfig;
+  /** Web app base URL without a trailing slash (links in emails). */
+  appWebUrl: string;
 }
 
 export function loadConfig(env: Record<string, string | undefined> = process.env): AppConfig {
@@ -125,6 +137,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
           : null,
       from: d.MAIL_FROM,
     },
+    appWebUrl: d.APP_WEB_URL,
   };
 }
 

@@ -1,4 +1,4 @@
-/** Actions written to audit_logs.action by the auth flow. */
+/** Actions written to audit_logs.action by the auth and password flows. */
 export const AUDIT_ACTIONS = [
   'login_failed',
   'account_locked',
@@ -9,6 +9,10 @@ export const AUDIT_ACTIONS = [
   'mfa_code_sent',
   'mfa_failed',
   'device_remembered',
+  'password_reset_requested',
+  'password_reset_completed',
+  'temporary_password_issued',
+  'password_changed',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

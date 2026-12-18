@@ -18,12 +18,14 @@ import { z } from 'zod';
 import { AuditService } from '../audit/audit.service';
 import {
   accountLocked,
+  currentPasswordInvalid,
   invalidCredentials,
   mfaChallengeExpired,
   mfaCodeInvalid,
   mfaRequired,
   mfaResendTooSoon,
   mfaUnavailable,
+  tempPasswordExpired,
 } from '../common/errors/app-exception';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { isLockDateReached } from '../common/time/tokyo-date';
@@ -54,7 +56,7 @@ export interface RequestContext {
   userAgent: string | null;
 }
 
-interface LoginUser {
+export interface LoginUser {
   id: string;
   employeeCode: string;
   name: string;
@@ -65,9 +67,11 @@ interface LoginUser {
   lockDate: Date | null;
   email: string | null;
   twoFactorEnabled: boolean;
+  passwordChangeRequired: boolean;
+  tempPasswordExpiresAt: Date | null;
 }
 
-const LOGIN_USER_SELECT = {
+export const LOGIN_USER_SELECT = {
   id: true,
   employeeCode: true,
   name: true,
@@ -78,10 +82,12 @@ const LOGIN_USER_SELECT = {
   lockDate: true,
   email: true,
   twoFactorEnabled: true,
+  passwordChangeRequired: true,
+  tempPasswordExpiresAt: true,
 } as const;
 
 /** Audit fields of a request by a known user about themself. */
-interface SelfContext {
+export interface SelfContext {
   ip: string | null;
   device: string | null;
   actorUserId: string;
@@ -91,7 +97,7 @@ interface SelfContext {
 
 const uuidSchema = z.uuid();
 
-const truncate = (value: string, max: number): string =>
+export const truncate = (value: string, max: number): string =>
   value.length > max ? value.slice(0, max) : value;
 
 /** Device label: what the app sent, else the User-Agent; at most 100 characters. */
@@ -125,7 +131,9 @@ export class AuthService {
    * - the N-th consecutive wrong password locks the account (admin unlock only) → 403;
    * - verifier unavailable → 503, not counted as a failure, nothing audited;
    * - right password and a code required (#22229) → a code is emailed and the answer is a
-   *   challenge without a token, unless a valid remembered-device token was sent.
+   *   challenge without a token, unless a valid remembered-device token was sent;
+   * - right temporary password past its validity (#22230) → 403 TEMP_PASSWORD_EXPIRED, not
+   *   counted; a valid one gives a session with `passwordChangeRequired: true`.
    */
   async login(input: LoginRequest, ctx: RequestContext): Promise<LoginResponse> {
     const device = deviceOf(input.device, ctx.userAgent);
@@ -192,6 +200,12 @@ export class AuthService {
 
     switch (result) {
       case 'ok':
+        if (isTempPasswordExpired(user)) {
+          // Right temporary password, but too old: not a failed attempt.
+          await this.releaseAttempt(user.id);
+          await this.blocked(self, 'temp_password_expired');
+          throw tempPasswordExpired();
+        }
         return this.afterRightPassword(user, self, input.trustedDeviceToken);
       case 'invalid':
         return this.fail(self, attempt, maxAttempts);
@@ -267,6 +281,11 @@ export class AuthService {
       });
       throw accountLocked();
     }
+    // The temporary password ran out while the code was on its way.
+    if (isTempPasswordExpired(user)) {
+      await this.blocked(self, 'temp_password_expired');
+      throw tempPasswordExpired();
+    }
     return this.succeed(user, self, { mfa: true }, input.rememberDevice === true);
   }
 
@@ -316,6 +335,59 @@ export class AuthService {
       details: { resend: true, resendCount: challenge.resendCount + 1 },
     });
     return challengeResponse(input.challengeId, email, sent);
+  }
+
+  /**
+   * Checks the caller's current password before a password change. Counted like a login:
+   * - wrong → login_failed (reason invalid_current_password) + 400 CURRENT_PASSWORD_INVALID; the
+   *   N-th wrong password locks the account (sessions end) → 403 ACCOUNT_LOCKED;
+   * - Auth0 unavailable → 503, not counted; Auth0's own block → 403 ACCOUNT_LOCKED;
+   * - right (or `mfa_required`, which also means right) → the failure streak ends.
+   */
+  async checkCurrentPassword(user: LoginUser, password: string, self: SelfContext): Promise<void> {
+    const maxAttempts = await this.settings.getLoginMaxAttempts();
+    const attempt = await this.reserveAttempt(user.id, maxAttempts);
+    if (attempt === null) {
+      await this.blocked(self, 'attempt_limit');
+      throw accountLocked();
+    }
+    let result: Awaited<ReturnType<PasswordVerifier['verify']>>;
+    try {
+      result = await this.verifier.verify({
+        username: user.employeeCode,
+        password,
+        ip: self.ip,
+      });
+    } catch (err) {
+      await this.releaseAttempt(user.id);
+      throw err;
+    }
+    switch (result) {
+      case 'ok':
+      case 'mfa_required': {
+        const { count } = await this.prisma.user.updateMany({
+          where: { id: user.id, status: 'active' },
+          data: { failedLoginCount: 0 },
+        });
+        if (count !== 1) throw accountLocked();
+        return;
+      }
+      case 'invalid':
+        return this.fail(
+          self,
+          attempt,
+          maxAttempts,
+          'invalid_current_password',
+          currentPasswordInvalid,
+        );
+      case 'too_many_attempts':
+        await this.releaseAttempt(user.id);
+        await this.blocked(self, 'auth0_blocked');
+        throw accountLocked();
+      default:
+        await this.releaseAttempt(user.id);
+        throw new Error(`Unexpected password check result: ${String(result)}`);
+    }
   }
 
   /** Revokes the caller's current session. */
@@ -378,7 +450,7 @@ export class AuthService {
    * Raw SQL with a bound parameter: Prisma's `mode: 'insensitive'` uses ILIKE, where `%` and `_`
    * in the input would act as wildcards.
    */
-  private async findByEmployeeCode(code: string): Promise<LoginUser | null> {
+  async findByEmployeeCode(code: string): Promise<LoginUser | null> {
     const rows = await this.prisma.$queryRaw<{ id: string }[]>`
       SELECT id FROM users WHERE lower(employee_code) = lower(${code}) LIMIT 2`;
     if (rows.length !== 1) {
@@ -483,6 +555,7 @@ export class AuthService {
         displayName: user.displayName,
         role: user.role,
       },
+      passwordChangeRequired: user.passwordChangeRequired,
     };
     if (!result.trusted) return response;
     return {
@@ -512,14 +585,27 @@ export class AuthService {
       WHERE id = ${userId}::uuid`;
   }
 
-  /** Wrong password: the reserved slot stays counted; the slot that reaches the limit locks. */
-  private async fail(self: SelfContext, failedCount: number, maxAttempts: number): Promise<never> {
+  private async blocked(self: SelfContext, reason: string): Promise<void> {
+    await this.audit.record({ ...self, action: 'login_blocked', details: { reason } });
+  }
+
+  /**
+   * Wrong password: the reserved slot stays counted; the slot that reaches the limit locks.
+   * Below the limit the error of `wrongPassword` is thrown (login: INVALID_CREDENTIALS).
+   */
+  private async fail(
+    self: SelfContext,
+    failedCount: number,
+    maxAttempts: number,
+    reason = 'invalid_password',
+    wrongPassword: () => Error = invalidCredentials,
+  ): Promise<never> {
     await this.audit.record({
       ...self,
       action: 'login_failed',
-      details: { reason: 'invalid_password', failedCount },
+      details: { reason, failedCount },
     });
-    if (failedCount < maxAttempts) throw invalidCredentials();
+    if (failedCount < maxAttempts) throw wrongPassword();
 
     await this.prisma.$transaction(async (tx) => {
       // Only the attempt that flips active → locked writes account_locked (exactly once).
@@ -560,8 +646,20 @@ function challengeResponse(
   };
 }
 
+/** Logged in with a temporary password that is past its validity. */
+export function isTempPasswordExpired(
+  user: { passwordChangeRequired: boolean; tempPasswordExpiresAt: Date | null },
+  now: Date = new Date(),
+): boolean {
+  return (
+    user.passwordChangeRequired &&
+    user.tempPasswordExpiresAt !== null &&
+    user.tempPasswordExpiresAt <= now
+  );
+}
+
 /** Why a user may not log in at all, or null. */
-function blockReasonOf(user: { status: UserStatus; lockDate: Date | null }): string | null {
+export function blockReasonOf(user: { status: UserStatus; lockDate: Date | null }): string | null {
   if (user.status === 'locked') return 'locked';
   if (user.status === 'retired') return 'retired';
   if (user.status !== 'active') return 'inactive';

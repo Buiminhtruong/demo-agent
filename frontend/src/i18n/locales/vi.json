@@ -89,6 +89,12 @@
     "MFA_CHALLENGE_EXPIRED": "Mã xác nhận đã hết hiệu lực. Vui lòng đăng nhập lại.",
     "MFA_RESEND_TOO_SOON": "Vui lòng đợi một lúc rồi gửi lại mã xác nhận.",
     "MFA_UNAVAILABLE": "Chưa đăng ký email nên không thể xác thực 2 bước. Vui lòng liên hệ quản trị viên.",
+    "PASSWORD_TOO_WEAK": "Không dùng được mật khẩu này. Mật khẩu cần từ 8 ký tự, có ít nhất 3 trong 4 loại: chữ thường, chữ hoa, số, ký hiệu. Không dùng mật khẩu đã dùng trước đây hoặc mật khẩu dễ đoán.",
+    "PASSWORD_SAME_AS_CURRENT": "Mật khẩu mới trùng với mật khẩu hiện tại. Vui lòng nhập mật khẩu khác.",
+    "CURRENT_PASSWORD_INVALID": "Mật khẩu hiện tại không đúng.",
+    "RESET_TOKEN_INVALID": "Link này không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu đặt lại mật khẩu lần nữa.",
+    "TEMP_PASSWORD_EXPIRED": "Mật khẩu tạm đã hết hạn. Vui lòng nhờ trưởng cơ sở cấp lại mật khẩu tạm.",
+    "PASSWORD_CHANGE_REQUIRED": "Bạn đang đăng nhập bằng mật khẩu tạm. Vui lòng đổi mật khẩu trước khi sử dụng.",
     "network": "Lỗi kết nối. Vui lòng kiểm tra mạng."
   },
   "health": {
