@@ -1,9 +1,13 @@
 import { Module } from '@nestjs/common';
 import { SessionsService } from './sessions.service';
+import { TrustedDevicesService } from './trusted-devices.service';
 
-/** Separate from AuthModule so PermissionsModule can use sessions without a circular import. */
+/**
+ * Separate from AuthModule so PermissionsModule (sessions) and UsersModule (revoking on lock)
+ * can use these without a circular import.
+ */
 @Module({
-  providers: [SessionsService],
-  exports: [SessionsService],
+  providers: [SessionsService, TrustedDevicesService],
+  exports: [SessionsService, TrustedDevicesService],
 })
 export class SessionsModule {}

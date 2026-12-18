@@ -15,6 +15,7 @@ import {
 } from '@shisetsu/shared';
 import { z } from 'zod';
 import { SessionsService } from '../auth/sessions.service';
+import { TrustedDevicesService } from '../auth/trusted-devices.service';
 import { PrismaService } from '../common/prisma/prisma.service';
 import type { AuthUser } from '../permissions/current-user';
 import { ScopeService } from '../permissions/scope.service';
@@ -132,6 +133,7 @@ export class UsersService {
     private readonly prisma: PrismaService,
     private readonly scope: ScopeService,
     private readonly sessions: SessionsService,
+    private readonly trustedDevices: TrustedDevicesService,
   ) {}
 
   /**
@@ -194,7 +196,8 @@ export class UsersService {
     if (!allowedRoles.includes(target.role)) throw new NotFoundException('Not found');
     if (target.status === 'retired') throw new BadRequestException(USER_ERRORS.RETIRED);
 
-    // Lock: mark it as an admin lock and end every session (all devices out at once).
+    // Lock: mark it as an admin lock, end every session (all devices out at once) and forget
+    // remembered devices (the next login asks for the emailed code again).
     // Unlock: also clear the failed-login streak, otherwise the next wrong password locks again.
     // TODO(A-04 unlock): unlocking should also clear Auth0's own per user + IP block
     // (Management API `user-blocks`) once the unlock screen is built.
@@ -212,7 +215,10 @@ export class UsersService {
         },
         data,
       });
-      if (result.count > 0 && locked) await this.sessions.revokeAllForUser(target.id, tx, now);
+      if (result.count > 0 && locked) {
+        await this.sessions.revokeAllForUser(target.id, tx, now);
+        await this.trustedDevices.revokeAllForUser(target.id, tx, now);
+      }
       return result.count;
     });
     if (count === 0) throw new NotFoundException('Not found');

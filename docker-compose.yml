@@ -1,6 +1,6 @@
 name: shisetsu-talk
 
-# Chỉ dùng cho máy dev. Mật khẩu "shisetsu" là giá trị dev, không dùng ở môi trường thật.
+# Local development only. The "shisetsu" password is a dev value; never use it in real environments.
 services:
   postgres:
     image: postgres:16
@@ -12,7 +12,7 @@ services:
       - '5433:5432'
     volumes:
       - postgres-data:/var/lib/postgresql/data
-      # Chỉ chạy khi volume còn trống (lần đầu): tạo thêm DB shisetsu_test.
+      # Runs only while the volume is empty (first start): creates the extra shisetsu_test DB.
       - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U shisetsu -d shisetsu']
@@ -24,6 +24,14 @@ services:
     image: redis:7
     ports:
       - '6379:6379'
+
+  # Fake mailbox for dev: the backend sends mail via SMTP localhost:1025; read it at http://localhost:8025.
+  # Bound to 127.0.0.1 only. Real environments use Amazon SES SMTP, not Mailpit.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - '127.0.0.1:1025:1025'
+      - '127.0.0.1:8025:8025'
 
 volumes:
   postgres-data:

@@ -1,7 +1,7 @@
 import { AUDIT_ACTIONS, LOCK_REASONS } from './audit';
 
 describe('AUDIT_ACTIONS', () => {
-  it('lists the six auth audit actions in order', () => {
+  it('lists the auth audit actions in order', () => {
     expect([...AUDIT_ACTIONS]).toEqual([
       'login_failed',
       'account_locked',
@@ -9,6 +9,9 @@ describe('AUDIT_ACTIONS', () => {
       'login_succeeded',
       'logout',
       'force_logout',
+      'mfa_code_sent',
+      'mfa_failed',
+      'device_remembered',
     ]);
   });
 

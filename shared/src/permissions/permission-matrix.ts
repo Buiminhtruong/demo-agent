@@ -59,7 +59,16 @@ export const PERMISSION_MATRIX: Readonly<Record<PermissionAction, Row>> = Object
 export const SETTING_KEYS = {
   staffCanCreateGroup: 'staff_can_create_group',
   loginMaxAttempts: 'login_max_attempts',
+  /** `{ enabled }`: roles other than staff must enter an emailed code (A-09). */
+  twoFactorAdminRequired: 'two_factor_admin_required',
+  /** `{ enabled }`: every staff member must enter an emailed code (A-09). */
+  twoFactorStaffRequired: 'two_factor_staff_required',
 } as const;
+
+/** Two-step verification for admins when no setting row exists: ON. */
+export const DEFAULT_TWO_FACTOR_ADMIN_REQUIRED = true;
+/** Two-step verification for all staff when no setting row exists: OFF. */
+export const DEFAULT_TWO_FACTOR_STAFF_REQUIRED = false;
 
 /** Failed logins in a row before the account is locked, when no setting row exists. */
 export const DEFAULT_LOGIN_MAX_ATTEMPTS = 5;

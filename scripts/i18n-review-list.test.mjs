@@ -4,7 +4,7 @@ import { Buffer } from 'node:buffer';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { flatten, screenOf, toCsv, buildRows, HEADER } from './i18n-review-list.mjs';
+import { flatten, screenOf, toCsv, buildRows, loadSources, HEADER } from './i18n-review-list.mjs';
 
 test('flatten returns dotted keys in file order', () => {
   const obj = { b: { z: '1', a: '2' }, a: '3' };
@@ -77,16 +77,45 @@ test('buildRows sorts by screen order then file order, and numbers rows', () => 
   const rows = buildRows(ja, vi);
   assert.deepEqual(
     rows.map((r) => r[2]),
-    ['app.name', 'auth.login.t', 'chat.list.z', 'chat.list.a', 'admin.other.t', 'admin.dashboard.t'],
+    [
+      'app.name',
+      'auth.login.t',
+      'chat.list.z',
+      'chat.list.a',
+      'admin.other.t',
+      'admin.dashboard.t',
+    ],
   );
-  assert.deepEqual(rows.map((r) => r[0]), [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(
+    rows.map((r) => r[0]),
+    [1, 2, 3, 4, 5, 6],
+  );
+});
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+test('screenOf puts email texts on their own screen', () => {
+  assert.equal(screenOf('email.mfaCode.subject'), 'メール / Email');
+  assert.match(screenOf('emailing.x'), /^共通/);
+});
+
+test('loadSources adds the server email texts under email.*', () => {
+  const { ja, vi } = loadSources(ROOT);
+  const emails = JSON.parse(
+    readFileSync(resolve(ROOT, 'shared/src/i18n/email-texts.json'), 'utf8'),
+  );
+  assert.deepEqual(ja.email, emails.ja);
+  assert.deepEqual(vi.email, emails.vi);
+  assert.equal(typeof ja.auth.login.title, 'string');
+  const keys = buildRows(ja, vi).map((r) => r[2]);
+  assert.ok(keys.includes('email.mfaCode.subject'));
+  assert.ok(keys.includes('email.mfaCode.body'));
+  assert.equal(keys.at(-1), 'email.mfaCode.body');
 });
 
 test('committed review CSV matches the current locale files', () => {
-  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-  const dir = resolve(root, 'frontend/src/i18n/locales');
-  const ja = JSON.parse(readFileSync(resolve(dir, 'ja.json'), 'utf8'));
-  const vi = JSON.parse(readFileSync(resolve(dir, 'vi.json'), 'utf8'));
+  const root = ROOT;
+  const { ja, vi } = loadSources(root);
   const expected = toCsv([HEADER, ...buildRows(ja, vi)]);
   const actual = readFileSync(resolve(root, 'docs/i18n/text-review-list.csv'));
   assert.ok(

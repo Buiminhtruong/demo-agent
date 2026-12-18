@@ -15,6 +15,7 @@ import { hashToken } from '../src/auth/sessions.service';
 import { UsersService } from '../src/users/users.service';
 import { APP_CONFIG, AppConfig } from '../src/common/config/app-config';
 import { tokyoToday } from '../src/common/time/tokyo-date';
+import { MAIL_SENDER, type MailMessage, type MailSender } from '../src/mail/mail-sender';
 
 /** The only right password of each employee code, known to this test file only. */
 const passwordOf = (code: string) => `Right-${code.toUpperCase()}-pw`;
@@ -32,6 +33,29 @@ class FakePasswordVerifier implements PasswordVerifier {
   }
 }
 
+/** Stand-in for SMTP: keeps every email in memory; `failWith` makes sending fail. */
+class FakeMailSender implements MailSender {
+  sent: MailMessage[] = [];
+  failWith: Error | null = null;
+
+  async send(message: MailMessage): Promise<void> {
+    if (this.failWith) throw this.failWith;
+    this.sent.push(message);
+  }
+
+  /** Code in the latest email to `to` ('' when none). */
+  codeFor(to: string): string {
+    const mail = this.sent.filter((m) => m.to === to).at(-1);
+    return /確認コード: ([0-9]{6})/.exec(mail?.text ?? '')?.[1] ?? '';
+  }
+}
+
+const SETTING_KEYS_USED = [
+  'login_max_attempts',
+  'two_factor_admin_required',
+  'two_factor_staff_required',
+];
+
 /** Seed users whose state the tests change (reset before each test). */
 const TARGETS = ['S-00002', 'S-00003', 'S-00004', 'S-00005', 'S-00006', 'S-00007', 'S-00008'];
 const ACTORS = ['T-HQ-01', 'T-AREA-01', 'T-FAC-01', 'T-STAFF-01'];
@@ -41,6 +65,7 @@ const extra = { areaAdmin: 'E2E-AUTH-AREA-2', facilityManager: 'E2E-AUTH-FM-2' }
 describe('Login, sessions and force logout over HTTP (real test database)', () => {
   const prisma = new PrismaClient({ datasourceUrl: process.env.DATABASE_URL });
   const verifier = new FakePasswordVerifier();
+  const mail = new FakeMailSender();
   let app: INestApplication;
   let otherRegionUser: string;
 
@@ -49,13 +74,31 @@ describe('Login, sessions and force logout over HTTP (real test database)', () =
     http()
       .post('/auth/login')
       .send({ employeeCode, password, ...(device ? { device } : {}) });
-  const me = (token: string) => http().get('/me/permissions').set('Authorization', `Bearer ${token}`);
+  const me = (token: string) =>
+    http().get('/me/permissions').set('Authorization', `Bearer ${token}`);
+  const userOf = (code: string) => prisma.user.findUniqueOrThrow({ where: { employeeCode: code } });
+  const verify = (body: Record<string, unknown>) => http().post('/auth/mfa/verify').send(body);
+  /** Enters the code emailed to `employeeCode` for the challenge of a login response. */
+  const enterCode = async (
+    employeeCode: string,
+    challengeId: string,
+    extra: Record<string, unknown> = {},
+  ) => {
+    const { email } = await userOf(employeeCode);
+    return verify({ challengeId, code: mail.codeFor(email ?? ''), ...extra });
+  };
+  /**
+   * A working session token for `code`. Since #22229 admins (and anyone who needs it) get the
+   * emailed code first: the helper enters it, so tests about other features keep their intent.
+   */
   const tokenOf = async (code: string) => {
     const res = await login(code);
     expect(res.status).toBe(200);
-    return res.body.token as string;
+    if (!res.body.mfaRequired) return res.body.token as string;
+    const verified = await enterCode(code, res.body.challengeId);
+    expect(verified.status).toBe(200);
+    return verified.body.token as string;
   };
-  const userOf = (code: string) => prisma.user.findUniqueOrThrow({ where: { employeeCode: code } });
   const auditFor = async (code: string, action?: string) => {
     const user = await userOf(code);
     return prisma.auditLog.findMany({
@@ -69,13 +112,20 @@ describe('Login, sessions and force logout over HTTP (real test database)', () =
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(PASSWORD_VERIFIER)
       .useValue(verifier)
+      .overrideProvider(MAIL_SENDER)
+      .useValue(mail)
       .compile();
     app = moduleRef.createNestApplication({ logger: false });
     configureApp(app, app.get<AppConfig>(APP_CONFIG));
     await app.init();
 
     const other = await prisma.user.findFirstOrThrow({
-      where: { role: 'staff', status: 'active', lockDate: null, facility: { region: { code: 'R-02' } } },
+      where: {
+        role: 'staff',
+        status: 'active',
+        lockDate: null,
+        facility: { region: { code: 'R-02' } },
+      },
       orderBy: { employeeCode: 'asc' },
     });
     otherRegionUser = other.employeeCode;
@@ -109,21 +159,32 @@ describe('Login, sessions and force logout over HTTP (real test database)', () =
     const ids = users.map((u) => u.id);
     await prisma.user.updateMany({
       where: { id: { in: ids } },
-      data: { status: 'active', failedLoginCount: 0, lockedAt: null, lockReason: null, lockDate: null },
+      data: {
+        status: 'active',
+        failedLoginCount: 0,
+        lockedAt: null,
+        lockReason: null,
+        lockDate: null,
+        twoFactorEnabled: false,
+      },
     });
     await prisma.userSession.deleteMany({ where: { userId: { in: ids } } });
+    await prisma.loginChallenge.deleteMany({ where: { userId: { in: ids } } });
+    await prisma.trustedDevice.deleteMany({ where: { userId: { in: ids } } });
     // DELETE is allowed on audit_logs (only UPDATE is blocked).
     await prisma.auditLog.deleteMany({
       where: { OR: [{ targetUserId: { in: ids } }, { actorUserId: { in: ids } }] },
     });
-    await prisma.appSetting.deleteMany({ where: { key: 'login_max_attempts' } });
+    await prisma.appSetting.deleteMany({ where: { key: { in: SETTING_KEYS_USED } } });
     verifier.calls = [];
     verifier.override = null;
+    mail.sent = [];
+    mail.failWith = null;
   });
 
   afterAll(async () => {
     await prisma.user.deleteMany({ where: { employeeCode: { in: Object.values(extra) } } });
-    await prisma.appSetting.deleteMany({ where: { key: 'login_max_attempts' } });
+    await prisma.appSetting.deleteMany({ where: { key: { in: SETTING_KEYS_USED } } });
     await app.close();
     await prisma.$disconnect();
   });
@@ -219,7 +280,11 @@ describe('Login, sessions and force logout over HTTP (real test database)', () =
       expect(fifth.body).toEqual({ code: 'ACCOUNT_LOCKED', message: 'Account locked' });
 
       const user = await userOf('S-00004');
-      expect(user).toMatchObject({ status: 'locked', lockReason: 'too_many_failures', failedLoginCount: 5 });
+      expect(user).toMatchObject({
+        status: 'locked',
+        lockReason: 'too_many_failures',
+        failedLoginCount: 5,
+      });
       expect(user.lockedAt).toBeInstanceOf(Date);
       const locked = await auditFor('S-00004', 'account_locked');
       expect(locked).toHaveLength(1);
@@ -232,6 +297,7 @@ describe('Login, sessions and force logout over HTTP (real test database)', () =
         reason: 'too_many_failures',
         failedCount: 5,
         revokedSessions: 1,
+        revokedDevices: 0,
       });
 
       const after = await me(oldToken);
@@ -265,7 +331,11 @@ describe('Login, sessions and force logout over HTTP (real test database)', () =
       expect(results.every((r) => r.status === 401 || r.status === 403)).toBe(true);
       expect(results.filter((r) => r.status === 401).length).toBeLessThanOrEqual(4);
       const user = await userOf('S-00004');
-      expect(user).toMatchObject({ status: 'locked', lockReason: 'too_many_failures', failedLoginCount: 5 });
+      expect(user).toMatchObject({
+        status: 'locked',
+        lockReason: 'too_many_failures',
+        failedLoginCount: 5,
+      });
       expect(await auditFor('S-00004', 'account_locked')).toHaveLength(1);
       expect(await auditFor('S-00004', 'login_failed')).toHaveLength(verifier.calls.length);
     });
@@ -281,7 +351,9 @@ describe('Login, sessions and force logout over HTTP (real test database)', () =
       expect(await userOf('S-00005')).toMatchObject({ status: 'locked', lockReason: 'admin' });
       expect((await userOf('S-00005')).lockedAt).toBeInstanceOf(Date);
       expect((await me(token)).status).toBe(401);
-      const session = await prisma.userSession.findUniqueOrThrow({ where: { tokenHash: hashToken(token) } });
+      const session = await prisma.userSession.findUniqueOrThrow({
+        where: { tokenHash: hashToken(token) },
+      });
       expect(session.revokedAt).toBeInstanceOf(Date);
 
       await users.setLocked(admin, (await userOf('S-00005')).id, false);
@@ -533,6 +605,363 @@ describe('Login, sessions and force logout over HTTP (real test database)', () =
     it('without a token → 401', async () => {
       const target = await userOf('S-00003');
       expect((await forceLogout(null, target.id)).status).toBe(401);
+    });
+  });
+  describe('two-step verification by email (#22229)', () => {
+    const resend = (challengeId: string) => http().post('/auth/mfa/resend').send({ challengeId });
+    const setSetting = (key: string, enabled: boolean) =>
+      prisma.appSetting.create({ data: { key, value: { enabled } } });
+    const challengeRow = (challengeId: string) =>
+      prisma.loginChallenge.findUniqueOrThrow({ where: { tokenHash: hashToken(challengeId) } });
+    const wrongOf = (code: string) => (code === '000000' ? '000001' : '000000');
+    /** Logs in and expects a code to be asked. */
+    const startMfa = async (code: string, extraBody: Record<string, unknown> = {}) => {
+      const res = await http()
+        .post('/auth/login')
+        .send({ employeeCode: code, password: passwordOf(code), ...extraBody });
+      expect(res.status).toBe(200);
+      expect(res.body.mfaRequired).toBe(true);
+      return res.body.challengeId as string;
+    };
+
+    it.each(['T-HQ-01', 'T-AREA-01', 'T-FAC-01'])(
+      '%s: right password → mfaRequired without token, code mailed to their address; the code → working token',
+      async (code) => {
+        const user = await userOf(code);
+        const res = await login(code, passwordOf(code), 'Office PC');
+        expect(res.status).toBe(200);
+        expect(res.body).toEqual({
+          mfaRequired: true,
+          challengeId: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
+          maskedEmail: `${user.email![0]}*****@example.com`,
+          expiresAt: expect.any(String),
+          resendAvailableAt: expect.any(String),
+        });
+        expect(res.body).not.toHaveProperty('token');
+        const minutes = (Date.parse(res.body.expiresAt) - Date.now()) / 60_000;
+        expect(minutes).toBeGreaterThan(9.9);
+        expect(minutes).toBeLessThanOrEqual(10);
+        expect(await prisma.userSession.count({ where: { userId: user.id } })).toBe(0);
+        expect(mail.sent.map((m) => m.to)).toEqual([user.email]);
+        expect(mail.sent[0].subject).toContain('確認コード');
+
+        const verified = await enterCode(code, res.body.challengeId, { device: 'Office PC' });
+        expect(verified.status).toBe(200);
+        expect(verified.body).toMatchObject({ user: { id: user.id, employeeCode: code } });
+        expect(verified.body).not.toHaveProperty('trustedDeviceToken');
+        expect((await me(verified.body.token)).status).toBe(200);
+        expect((await userOf(code)).lastLoginAt).toBeInstanceOf(Date);
+        const succeeded = await auditFor(code, 'login_succeeded');
+        expect(succeeded.map((r) => r.details)).toEqual([{ mfa: true }]);
+      },
+    );
+
+    it('the challenge row keeps neither the code nor the challengeId in clear', async () => {
+      const challengeId = await startMfa('T-HQ-01');
+      const row = await challengeRow(challengeId);
+      const code = mail.codeFor('t-hq-01@example.com');
+      expect(code).toMatch(/^[0-9]{6}$/);
+      const stored = JSON.stringify(row);
+      expect(stored).not.toContain(challengeId);
+      expect(row.codeHash).not.toContain(code);
+      expect(row.codeHash).toMatch(/^[0-9a-f]{64}$/);
+    });
+
+    it('staff without the personal setting → token at once, no email', async () => {
+      const res = await login('S-00002');
+      expect(res.status).toBe(200);
+      expect(res.body.token).toEqual(expect.any(String));
+      expect(mail.sent).toEqual([]);
+    });
+
+    it('staff with two_factor_enabled → code asked', async () => {
+      await prisma.user.update({
+        where: { employeeCode: 'S-00002' },
+        data: { twoFactorEnabled: true },
+      });
+      const challengeId = await startMfa('S-00002');
+      expect((await enterCode('S-00002', challengeId)).status).toBe(200);
+    });
+
+    it('staff switch on → staff need the code', async () => {
+      await setSetting('two_factor_staff_required', true);
+      const challengeId = await startMfa('S-00004');
+      expect((await enterCode('S-00004', challengeId)).status).toBe(200);
+    });
+
+    it('admin switch off → admins log in without a code', async () => {
+      await setSetting('two_factor_admin_required', false);
+      const res = await login('T-HQ-01');
+      expect(res.status).toBe(200);
+      expect(res.body.token).toEqual(expect.any(String));
+      expect(mail.sent).toEqual([]);
+    });
+
+    it('staff without email while codes are required → 403 MFA_UNAVAILABLE, login_blocked no_email', async () => {
+      await setSetting('two_factor_staff_required', true);
+      const user = await userOf('S-00003');
+      expect(user.email).toBeNull();
+      const res = await login('S-00003');
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('MFA_UNAVAILABLE');
+      expect(await prisma.userSession.count({ where: { userId: user.id } })).toBe(0);
+      expect((await auditFor('S-00003', 'login_blocked')).map((r) => r.details)).toEqual([
+        { reason: 'no_email' },
+      ]);
+    });
+
+    it('wrong code → 401 MFA_CODE_INVALID; the 5th wrong → MFA_CHALLENGE_EXPIRED; the right code then fails', async () => {
+      const challengeId = await startMfa('T-HQ-01');
+      const right = mail.codeFor('t-hq-01@example.com');
+      for (let i = 1; i <= 4; i++) {
+        const res = await verify({ challengeId, code: wrongOf(right), device: 'Pixel 9' });
+        expect(res.status).toBe(401);
+        expect(res.body.code).toBe('MFA_CODE_INVALID');
+      }
+      const fifth = await verify({ challengeId, code: wrongOf(right) });
+      expect(fifth.status).toBe(401);
+      expect(fifth.body.code).toBe('MFA_CHALLENGE_EXPIRED');
+      const after = await verify({ challengeId, code: right });
+      expect(after.status).toBe(401);
+      expect(after.body.code).toBe('MFA_CHALLENGE_EXPIRED');
+      const failed = await auditFor('T-HQ-01', 'mfa_failed');
+      expect(failed.map((r) => r.details)).toEqual(
+        [1, 2, 3, 4, 5].map((attempts) => ({ attempts })),
+      );
+      for (const row of failed.slice(0, 4)) {
+        expect(row).toMatchObject({
+          device: 'Pixel 9',
+          ip: expect.stringMatching(/127\.0\.0\.1|::1/),
+        });
+      }
+    });
+
+    it('expired code (expires_at moved to the past) → MFA_CHALLENGE_EXPIRED', async () => {
+      const challengeId = await startMfa('T-AREA-01');
+      await prisma.loginChallenge.update({
+        where: { tokenHash: hashToken(challengeId) },
+        data: { expiresAt: new Date(Date.now() - 1000) },
+      });
+      const res = await enterCode('T-AREA-01', challengeId);
+      expect(res.status).toBe(401);
+      expect(res.body.code).toBe('MFA_CHALLENGE_EXPIRED');
+    });
+
+    it('resend before 60 seconds → 429 MFA_RESEND_TOO_SOON with resendAvailableAt', async () => {
+      const challengeId = await startMfa('T-FAC-01');
+      const res = await resend(challengeId);
+      expect(res.status).toBe(429);
+      expect(res.body.code).toBe('MFA_RESEND_TOO_SOON');
+      expect(res.body.details).toEqual({ resendAvailableAt: expect.any(String) });
+      expect(mail.sent).toHaveLength(1);
+    });
+
+    it('resend after 60 seconds → new code, the old one refused, mfa_code_sent (resend) audited', async () => {
+      const challengeId = await startMfa('T-FAC-01');
+      const old = mail.codeFor('t-fac-01@example.com');
+      await prisma.loginChallenge.update({
+        where: { tokenHash: hashToken(challengeId) },
+        data: { lastSentAt: new Date(Date.now() - 61_000) },
+      });
+      const res = await resend(challengeId);
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ mfaRequired: true, challengeId });
+      expect(mail.sent).toHaveLength(2);
+      const fresh = mail.codeFor('t-fac-01@example.com');
+      if (fresh !== old) {
+        const refused = await verify({ challengeId, code: old });
+        expect(refused.status).toBe(401);
+        expect(refused.body.code).toBe('MFA_CODE_INVALID');
+      }
+      expect((await verify({ challengeId, code: fresh })).status).toBe(200);
+      const sent = await auditFor('T-FAC-01', 'mfa_code_sent');
+      expect(sent.map((r) => r.details)).toEqual([
+        { resend: false },
+        { resend: true, resendCount: 1 },
+      ]);
+    });
+
+    it('the same code twice → the second is refused', async () => {
+      const challengeId = await startMfa('T-HQ-01');
+      expect((await enterCode('T-HQ-01', challengeId)).status).toBe(200);
+      const again = await enterCode('T-HQ-01', challengeId);
+      expect(again.status).toBe(401);
+      expect(again.body.code).toBe('MFA_CHALLENGE_EXPIRED');
+    });
+
+    it('two parallel right verifies → exactly one session', async () => {
+      const challengeId = await startMfa('T-HQ-01');
+      const code = mail.codeFor('t-hq-01@example.com');
+      const results = await Promise.all([
+        verify({ challengeId, code }),
+        verify({ challengeId, code }),
+      ]);
+      expect(results.map((r) => r.status).sort()).toEqual([200, 401]);
+      const hq = await userOf('T-HQ-01');
+      expect(await prisma.userSession.count({ where: { userId: hq.id } })).toBe(1);
+    });
+
+    it('10 parallel wrong codes → at most 5 counted; the challenge is then dead', async () => {
+      const challengeId = await startMfa('T-AREA-01');
+      const right = mail.codeFor('t-area-01@example.com');
+      const results = await Promise.all(
+        Array.from({ length: 10 }, () => verify({ challengeId, code: wrongOf(right) })),
+      );
+      expect(results.every((r) => r.status === 401)).toBe(true);
+      expect(results.filter((r) => r.body.code === 'MFA_CODE_INVALID')).toHaveLength(4);
+      expect((await challengeRow(challengeId)).attempts).toBe(5);
+      expect(await auditFor('T-AREA-01', 'mfa_failed')).toHaveLength(5);
+      expect((await verify({ challengeId, code: right })).body.code).toBe('MFA_CHALLENGE_EXPIRED');
+    });
+
+    it('remember device → the next login with that token gets a session without a code; audit has ip + device', async () => {
+      const challengeId = await startMfa('T-HQ-01', { device: 'Pixel 9' });
+      const verified = await enterCode('T-HQ-01', challengeId, {
+        rememberDevice: true,
+        device: 'Pixel 9',
+      });
+      expect(verified.status).toBe(200);
+      const { trustedDeviceToken, trustedDeviceExpiresAt } = verified.body;
+      expect(trustedDeviceToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      const days = (Date.parse(trustedDeviceExpiresAt) - Date.now()) / 86_400_000;
+      expect(days).toBeGreaterThan(29.9);
+      expect(days).toBeLessThanOrEqual(30);
+
+      mail.sent = [];
+      const again = await http()
+        .post('/auth/login')
+        .send({ employeeCode: 'T-HQ-01', password: passwordOf('T-HQ-01'), trustedDeviceToken });
+      expect(again.status).toBe(200);
+      expect(again.body.token).toEqual(expect.any(String));
+      expect(mail.sent).toEqual([]);
+
+      const hq = await userOf('T-HQ-01');
+      const device = await prisma.trustedDevice.findFirstOrThrow({ where: { userId: hq.id } });
+      expect(device.tokenHash).toBe(hashToken(trustedDeviceToken));
+      expect(device.expiresAt.toISOString()).toBe(trustedDeviceExpiresAt);
+
+      for (const action of ['mfa_code_sent', 'device_remembered']) {
+        const rows = await auditFor('T-HQ-01', action);
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({
+          device: 'Pixel 9',
+          ip: expect.stringMatching(/127\.0\.0\.1|::1/),
+        });
+      }
+      const succeeded = await auditFor('T-HQ-01', 'login_succeeded');
+      expect(succeeded.map((r) => r.details)).toEqual([{ mfa: true }, { trustedDevice: true }]);
+      expect(JSON.stringify(await auditFor('T-HQ-01'))).not.toContain(trustedDeviceToken);
+    });
+
+    /** Remembers a device for `code` and returns its token. */
+    const rememberedToken = async (code: string) => {
+      const challengeId = await startMfa(code);
+      const res = await enterCode(code, challengeId, { rememberDevice: true });
+      expect(res.status).toBe(200);
+      return res.body.trustedDeviceToken as string;
+    };
+
+    it("another user's device token → code asked", async () => {
+      const token = await rememberedToken('T-AREA-01');
+      await startMfa('T-HQ-01', { trustedDeviceToken: token });
+    });
+
+    it('device token past its 30 days → code asked', async () => {
+      const token = await rememberedToken('T-HQ-01');
+      await prisma.trustedDevice.update({
+        where: { tokenHash: hashToken(token) },
+        data: { expiresAt: new Date(Date.now() - 1000) },
+      });
+      await startMfa('T-HQ-01', { trustedDeviceToken: token });
+    });
+
+    it('device token after the account was locked and unlocked → code asked', async () => {
+      const users = app.get(UsersService);
+      const hq = await userOf('T-HQ-01');
+      const actor = { id: hq.id, role: hq.role, facilityId: hq.facilityId, regionId: null };
+      const token = await rememberedToken('T-AREA-01');
+      const area = await userOf('T-AREA-01');
+      await users.setLocked(actor, area.id, true);
+      await users.setLocked(actor, area.id, false);
+      const device = await prisma.trustedDevice.findUniqueOrThrow({
+        where: { tokenHash: hashToken(token) },
+      });
+      expect(device.revokedAt).toBeInstanceOf(Date);
+      await startMfa('T-AREA-01', { trustedDeviceToken: token });
+    });
+
+    it('device token after an automatic lock (wrong passwords) and unlock → code asked', async () => {
+      const token = await rememberedToken('T-FAC-01');
+      for (let i = 0; i < 5; i++) await login('T-FAC-01', `wrong-${i}`);
+      expect((await userOf('T-FAC-01')).status).toBe('locked');
+      await prisma.user.update({
+        where: { employeeCode: 'T-FAC-01' },
+        data: { status: 'active', failedLoginCount: 0, lockedAt: null, lockReason: null },
+      });
+      await startMfa('T-FAC-01', { trustedDeviceToken: token });
+    });
+
+    it('force logout keeps remembered devices (the password is still needed)', async () => {
+      const token = await rememberedToken('T-FAC-01');
+      const hqToken = await tokenOf('T-HQ-01');
+      const fac = await userOf('T-FAC-01');
+      const forced = await http()
+        .post(`/users/${fac.id}/force-logout`)
+        .set('Authorization', `Bearer ${hqToken}`);
+      expect(forced.status).toBe(204);
+      const again = await http()
+        .post('/auth/login')
+        .send({
+          employeeCode: 'T-FAC-01',
+          password: passwordOf('T-FAC-01'),
+          trustedDeviceToken: token,
+        });
+      expect(again.status).toBe(200);
+      expect(again.body.token).toEqual(expect.any(String));
+    });
+
+    it('without remembering → the next login asks for the code again', async () => {
+      const challengeId = await startMfa('T-HQ-01');
+      expect((await enterCode('T-HQ-01', challengeId)).status).toBe(200);
+      await startMfa('T-HQ-01');
+    });
+
+    it('locked while waiting for the code → 403 ACCOUNT_LOCKED, no session', async () => {
+      const challengeId = await startMfa('T-HQ-01');
+      await prisma.user.update({ where: { employeeCode: 'T-HQ-01' }, data: { status: 'locked' } });
+      const res = await enterCode('T-HQ-01', challengeId);
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('ACCOUNT_LOCKED');
+      const hq = await userOf('T-HQ-01');
+      expect(await prisma.userSession.count({ where: { userId: hq.id } })).toBe(0);
+    });
+
+    it('mail server down → 503 SERVICE_UNAVAILABLE, no challenge kept', async () => {
+      mail.failWith = new ServiceUnavailableException('Mail service unavailable');
+      const res = await login('T-HQ-01');
+      expect(res.status).toBe(503);
+      expect(res.body.code).toBe('SERVICE_UNAVAILABLE');
+      const hq = await userOf('T-HQ-01');
+      expect(await prisma.loginChallenge.count({ where: { userId: hq.id } })).toBe(0);
+      expect(await auditFor('T-HQ-01', 'mfa_code_sent')).toHaveLength(0);
+    });
+
+    it.each([
+      ['5-digit code', { challengeId: 'x', code: '12345' }],
+      ['unknown field', { challengeId: 'x', code: '123456', userId: 'u' }],
+    ])('verify with %s → 400 VALIDATION', async (_label, body) => {
+      const res = await verify(body);
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('VALIDATION');
+    });
+
+    it('unknown challenge → 401 MFA_CHALLENGE_EXPIRED on verify and on resend', async () => {
+      const v = await verify({ challengeId: 'no-such-challenge', code: '123456' });
+      expect(v.status).toBe(401);
+      expect(v.body.code).toBe('MFA_CHALLENGE_EXPIRED');
+      const r = await resend('no-such-challenge');
+      expect(r.status).toBe(401);
+      expect(r.body.code).toBe('MFA_CHALLENGE_EXPIRED');
     });
   });
 });

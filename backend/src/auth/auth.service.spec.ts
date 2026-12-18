@@ -1,14 +1,28 @@
 import { ForbiddenException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { ERROR_CODES } from '@shisetsu/shared';
+import {
+  ERROR_CODES,
+  type LoginSuccessResponse,
+  type MfaChallengeResponse,
+  type MfaVerifyResponse,
+} from '@shisetsu/shared';
 import type { AuditEntry, AuditService } from '../audit/audit.service';
 import { AppException } from '../common/errors/app-exception';
 import type { PrismaService } from '../common/prisma/prisma.service';
+import type { MailMessage, MailSender } from '../mail/mail-sender';
 import type { AuthUser } from '../permissions/current-user';
 import type { ScopeService } from '../permissions/scope.service';
-import type { SettingsService } from '../permissions/settings.service';
+import type { SettingsService, TwoFactorPolicy } from '../permissions/settings.service';
 import { AuthService, deviceOf } from './auth.service';
+import {
+  codeExpiryOf,
+  isChallengeUsable,
+  type LoginChallengesService,
+  resendAvailableAtOf,
+} from './login-challenges.service';
+import { hashMfaCode, newCodeSalt } from './mfa-code';
 import type { PasswordCheckResult, PasswordVerifier } from './password-verifier';
 import type { SessionsService } from './sessions.service';
+import type { TrustedDevicesService } from './trusted-devices.service';
 
 interface FakeUser {
   id: string;
@@ -23,6 +37,8 @@ interface FakeUser {
   lockedAt: Date | null;
   lockReason: string | null;
   lastLoginAt: Date | null;
+  email: string | null;
+  twoFactorEnabled: boolean;
 }
 
 const PASSWORD = 'right-password';
@@ -42,12 +58,120 @@ function makeUser(over: Partial<FakeUser> = {}): FakeUser {
     lockedAt: null,
     lockReason: null,
     lastLoginAt: null,
+    email: 't-staff-01@example.com',
+    twoFactorEnabled: false,
     ...over,
   };
 }
 
+interface FakeChallenge {
+  id: string;
+  challengeId: string;
+  userId: string;
+  codeHash: string;
+  codeSalt: string;
+  attempts: number;
+  resendCount: number;
+  lastSentAt: Date;
+  expiresAt: Date;
+  consumedAt: Date | null;
+}
+
+/**
+ * In-memory LoginChallengesService with the same rules as the SQL (the SQL itself is covered by
+ * the e2e tests). Codes are predictable here; the real generator is tested in mfa-code.spec.ts.
+ */
+function fakeChallenges(users: FakeUser[]) {
+  const rows: FakeChallenge[] = [];
+  let next = 0;
+  const newCode = () => {
+    next += 1;
+    const code = String(100000 + next);
+    const codeSalt = newCodeSalt();
+    return { code, codeSalt, codeHash: hashMfaCode(code, codeSalt) };
+  };
+  const service = {
+    rows,
+    create: jest.fn(async (userId: string, _ctx: unknown, now: Date = new Date()) => {
+      const { code, codeSalt, codeHash } = newCode();
+      const row: FakeChallenge = {
+        id: `row-${next}`,
+        challengeId: `challenge-${next}`,
+        userId,
+        codeHash,
+        codeSalt,
+        attempts: 0,
+        resendCount: 0,
+        lastSentAt: now,
+        expiresAt: codeExpiryOf(now),
+        consumedAt: null,
+      };
+      rows.push(row);
+      return {
+        id: row.id,
+        challengeId: row.challengeId,
+        code,
+        expiresAt: row.expiresAt,
+        resendAvailableAt: resendAvailableAtOf(now),
+      };
+    }),
+    reserveAttempt: jest.fn(async (challengeId: string, now: Date = new Date()) => {
+      const row = rows.find((r) => r.challengeId === challengeId);
+      if (!row || !isChallengeUsable(row, now)) return null;
+      row.attempts += 1;
+      return {
+        id: row.id,
+        userId: row.userId,
+        codeHash: row.codeHash,
+        codeSalt: row.codeSalt,
+        attempts: row.attempts,
+      };
+    }),
+    consume: jest.fn(async (id: string, codeHash: string, now: Date = new Date()) => {
+      const row = rows.find((r) => r.id === id);
+      if (!row || row.consumedAt || row.codeHash !== codeHash || row.expiresAt <= now) return false;
+      row.consumedAt = now;
+      return true;
+    }),
+    findForResend: jest.fn(async (challengeId: string) => {
+      const row = rows.find((r) => r.challengeId === challengeId);
+      const user = row && users.find((u) => u.id === row.userId);
+      return row && user ? { ...row, user } : null;
+    }),
+    rotateCode: jest.fn(async (id: string, lastSentAt: Date, now: Date = new Date()) => {
+      const row = rows.find((r) => r.id === id);
+      if (
+        !row ||
+        row.lastSentAt.getTime() !== lastSentAt.getTime() ||
+        !isChallengeUsable(row, now) ||
+        row.resendCount >= 5 ||
+        now < resendAvailableAtOf(row.lastSentAt)
+      ) {
+        return null;
+      }
+      const { code, codeSalt, codeHash } = newCode();
+      Object.assign(row, {
+        codeSalt,
+        codeHash,
+        attempts: 0,
+        resendCount: row.resendCount + 1,
+        lastSentAt: now,
+        expiresAt: codeExpiryOf(now),
+      });
+      return { code, expiresAt: row.expiresAt, resendAvailableAt: resendAvailableAtOf(now) };
+    }),
+    remove: jest.fn(async (id: string) => {
+      const i = rows.findIndex((r) => r.id === id);
+      if (i >= 0) rows.splice(i, 1);
+    }),
+  };
+  return service;
+}
+
 /** Small in-memory world: users, sessions, audit rows; only what AuthService uses. */
-function setup(opts: { users?: FakeUser[]; maxAttempts?: number } = {}) {
+function setup(
+  opts: { users?: FakeUser[]; maxAttempts?: number; policy?: Partial<TwoFactorPolicy> } = {},
+) {
   const users = opts.users ?? [makeUser()];
   const audit: AuditEntry[] = [];
   const sessions: { userId: string; token: string; revoked: boolean }[] = [];
@@ -63,6 +187,8 @@ function setup(opts: { users?: FakeUser[]; maxAttempts?: number } = {}) {
     facilityId: u.facilityId,
     status: u.status,
     lockDate: u.lockDate,
+    email: u.email,
+    twoFactorEnabled: u.twoFactorEnabled,
   });
 
   const userApi = {
@@ -70,16 +196,24 @@ function setup(opts: { users?: FakeUser[]; maxAttempts?: number } = {}) {
       const u = users.find((x) => x.id === where.id);
       return u ? pick(u) : null;
     }),
-    update: jest.fn(async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
-      const u = users.find((x) => x.id === where.id);
-      if (!u) throw new Error('not found');
-      const inc = data.failedLoginCount as { increment?: number } | number;
-      if (typeof inc === 'object') u.failedLoginCount += inc.increment ?? 0;
-      else u.failedLoginCount = inc;
-      return { failedLoginCount: u.failedLoginCount };
-    }),
+    update: jest.fn(
+      async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+        const u = users.find((x) => x.id === where.id);
+        if (!u) throw new Error('not found');
+        const inc = data.failedLoginCount as { increment?: number } | number;
+        if (typeof inc === 'object') u.failedLoginCount += inc.increment ?? 0;
+        else u.failedLoginCount = inc;
+        return { failedLoginCount: u.failedLoginCount };
+      },
+    ),
     updateMany: jest.fn(
-      async ({ where, data }: { where: { id: string; status: string }; data: Partial<FakeUser> }) => {
+      async ({
+        where,
+        data,
+      }: {
+        where: { id: string; status: string };
+        data: Partial<FakeUser>;
+      }) => {
         const hit = users.filter((x) => x.id === where.id && x.status === where.status);
         hit.forEach((u) => Object.assign(u, data));
         return { count: hit.length };
@@ -93,7 +227,9 @@ function setup(opts: { users?: FakeUser[]; maxAttempts?: number } = {}) {
       const sql = strings.join('?');
       if (sql.includes('failed_login_count + 1')) {
         const [id, max] = values as [string, number];
-        const u = users.find((x) => x.id === id && x.status === 'active' && x.failedLoginCount < max);
+        const u = users.find(
+          (x) => x.id === id && x.status === 'active' && x.failedLoginCount < max,
+        );
         if (!u) return [];
         u.failedLoginCount += 1;
         return [{ failed_login_count: u.failedLoginCount }];
@@ -105,7 +241,8 @@ function setup(opts: { users?: FakeUser[]; maxAttempts?: number } = {}) {
         .map((u) => ({ id: u.id }));
     }),
     $executeRaw: jest.fn(async (strings: TemplateStringsArray, id: string) => {
-      if (!strings.join('?').includes('GREATEST(failed_login_count - 1, 0)')) throw new Error('unexpected SQL');
+      if (!strings.join('?').includes('GREATEST(failed_login_count - 1, 0)'))
+        throw new Error('unexpected SQL');
       const u = users.find((x) => x.id === id);
       if (u) u.failedLoginCount = Math.max(u.failedLoginCount - 1, 0);
       return u ? 1 : 0;
@@ -131,7 +268,42 @@ function setup(opts: { users?: FakeUser[]; maxAttempts?: number } = {}) {
     }),
   };
   const auditService = { record: jest.fn(async (e: AuditEntry) => void audit.push(e)) };
-  const settings = { getLoginMaxAttempts: jest.fn(async () => opts.maxAttempts ?? 5) };
+  const settings = {
+    getLoginMaxAttempts: jest.fn(async () => opts.maxAttempts ?? 5),
+    getTwoFactorPolicy: jest.fn(async () => ({
+      adminRequired: true,
+      staffRequired: false,
+      ...opts.policy,
+    })),
+  };
+  const challenges = fakeChallenges(users);
+  const devices: { userId: string; token: string; revoked: boolean; expiresAt: Date }[] = [];
+  const trustedDevices = {
+    create: jest.fn(async (userId: string, _ctx: unknown, _tx: unknown, now: Date = new Date()) => {
+      const token = `device-${devices.length + 1}`;
+      const expiresAt = new Date(now.getTime() + 30 * 86_400_000);
+      devices.push({ userId, token, revoked: false, expiresAt });
+      return { token, expiresAt };
+    }),
+    use: jest.fn(async (userId: string, token: string, now: Date = new Date()) =>
+      devices.some(
+        (d) => d.userId === userId && d.token === token && !d.revoked && d.expiresAt > now,
+      ),
+    ),
+    revokeAllForUser: jest.fn(async (userId: string) => {
+      const live = devices.filter((d) => d.userId === userId && !d.revoked);
+      live.forEach((d) => (d.revoked = true));
+      return live.length;
+    }),
+  };
+  const sent: MailMessage[] = [];
+  let mailError: Error | null = null;
+  const mail = {
+    send: jest.fn(async (m: MailMessage) => {
+      if (mailError) throw mailError;
+      sent.push(m);
+    }),
+  };
   const scope = { assertCan: jest.fn(async () => undefined) };
   const verifier = {
     verify: jest.fn(async () => {
@@ -146,14 +318,44 @@ function setup(opts: { users?: FakeUser[]; maxAttempts?: number } = {}) {
     auditService as unknown as AuditService,
     settings as unknown as SettingsService,
     scope as unknown as ScopeService,
+    challenges as unknown as LoginChallengesService,
+    trustedDevices as unknown as TrustedDevicesService,
     verifier as PasswordVerifier,
+    mail as MailSender,
   );
   const ctx = { ip: '203.0.113.9', userAgent: 'Mozilla/5.0 test' };
-  const login = (password = PASSWORD, employeeCode = 'T-STAFF-01', device?: string) =>
-    service.login({ employeeCode, password, device }, ctx);
+  const login = (
+    password = PASSWORD,
+    employeeCode = 'T-STAFF-01',
+    device?: string,
+    trustedDeviceToken?: string,
+  ) => service.login({ employeeCode, password, device, trustedDeviceToken }, ctx);
   const setVerifier = (r: PasswordCheckResult | Error) => (verifierResult = r);
+  const setMailError = (e: Error | null) => (mailError = e);
+  /** Code of the n-th email (from the end with negative n). */
+  const codeInMail = (n = -1) => /確認コード: ([0-9]{6})/.exec(sent.at(n)?.text ?? '')?.[1] ?? '';
 
-  return { service, users, audit, sessions, verifier, settings, scope, prisma, ctx, login, setVerifier, sessionsService };
+  return {
+    service,
+    users,
+    audit,
+    sessions,
+    verifier,
+    settings,
+    scope,
+    prisma,
+    ctx,
+    login,
+    setVerifier,
+    sessionsService,
+    challenges,
+    trustedDevices,
+    devices,
+    mail,
+    sent,
+    setMailError,
+    codeInMail,
+  };
 }
 
 async function expectCode(promise: Promise<unknown>, status: number, code: string) {
@@ -174,7 +376,13 @@ describe('AuthService.login', () => {
     expect(res).toEqual({
       token: 'token-1',
       expiresAt: '2027-01-16T00:00:00.000Z',
-      user: { id: UUID, employeeCode: 'T-STAFF-01', name: 'Test Staff', displayName: null, role: 'staff' },
+      user: {
+        id: UUID,
+        employeeCode: 'T-STAFF-01',
+        name: 'Test Staff',
+        displayName: null,
+        role: 'staff',
+      },
     });
     expect(t.users[0].failedLoginCount).toBe(0);
     expect(t.users[0].lastLoginAt).toBeInstanceOf(Date);
@@ -203,9 +411,11 @@ describe('AuthService.login', () => {
 
   it('matches the employee code case-insensitively and answers with the stored code', async () => {
     const t = setup();
-    const res = await t.login(PASSWORD, 't-staff-01');
+    const res = (await t.login(PASSWORD, 't-staff-01')) as LoginSuccessResponse;
     expect(res.user.employeeCode).toBe('T-STAFF-01');
-    expect(t.verifier.verify).toHaveBeenCalledWith(expect.objectContaining({ username: 'T-STAFF-01' }));
+    expect(t.verifier.verify).toHaveBeenCalledWith(
+      expect.objectContaining({ username: 'T-STAFF-01' }),
+    );
   });
 
   it('uses the device sent by the app over the User-Agent', async () => {
@@ -267,14 +477,21 @@ describe('AuthService.login', () => {
 
   it('the 5th wrong password locks the account, revokes sessions, audits account_locked once → 403', async () => {
     const t = setup({ users: [makeUser({ failedLoginCount: 3 })] });
-    t.sessions.push({ userId: UUID, token: 'old-1', revoked: false }, { userId: UUID, token: 'old-2', revoked: false });
+    t.sessions.push(
+      { userId: UUID, token: 'old-1', revoked: false },
+      { userId: UUID, token: 'old-2', revoked: false },
+    );
     t.setVerifier('invalid');
 
     await expectCode(t.login('wrong'), 401, ERROR_CODES.INVALID_CREDENTIALS); // 4th
     expect(t.users[0].status).toBe('active');
     await expectCode(t.login('wrong'), 403, ERROR_CODES.ACCOUNT_LOCKED); // 5th
 
-    expect(t.users[0]).toMatchObject({ status: 'locked', lockReason: 'too_many_failures', failedLoginCount: 5 });
+    expect(t.users[0]).toMatchObject({
+      status: 'locked',
+      lockReason: 'too_many_failures',
+      failedLoginCount: 5,
+    });
     expect(t.users[0].lockedAt).toBeInstanceOf(Date);
     expect(t.sessions.every((s) => s.revoked)).toBe(true);
     const locked = t.audit.filter((e) => e.action === 'account_locked');
@@ -283,9 +500,30 @@ describe('AuthService.login', () => {
         actorUserId: null,
         targetUserId: UUID,
         facilityId: 'fac-1',
-        details: { reason: 'too_many_failures', failedCount: 5, revokedSessions: 2 },
+        details: {
+          reason: 'too_many_failures',
+          failedCount: 5,
+          revokedSessions: 2,
+          revokedDevices: 0,
+        },
       }),
     ]);
+  });
+
+  it('locking after too many failures also revokes remembered devices', async () => {
+    const t = setup({ users: [makeUser({ failedLoginCount: 4 })] });
+    t.devices.push({
+      userId: UUID,
+      token: 'dev-1',
+      revoked: false,
+      expiresAt: new Date('2099-01-01'),
+    });
+    t.setVerifier('invalid');
+    await expectCode(t.login('wrong'), 403, ERROR_CODES.ACCOUNT_LOCKED);
+    expect(t.devices[0].revoked).toBe(true);
+    expect(t.audit.find((e) => e.action === 'account_locked')?.details).toMatchObject({
+      revokedDevices: 1,
+    });
   });
 
   it('a concurrent attempt that finds the account already locked does not audit account_locked again', async () => {
@@ -304,7 +542,12 @@ describe('AuthService.login', () => {
     const t = setup();
     t.setVerifier('invalid');
     const results = await Promise.all(
-      Array.from({ length: 20 }, () => t.login('wrong').then(() => null, (e: AppException) => e.code)),
+      Array.from({ length: 20 }, () =>
+        t.login('wrong').then(
+          () => null,
+          (e: AppException) => e.code,
+        ),
+      ),
     );
     expect(t.verifier.verify).toHaveBeenCalledTimes(5);
     expect(results.filter((c) => c === ERROR_CODES.INVALID_CREDENTIALS)).toHaveLength(4);
@@ -350,7 +593,11 @@ describe('AuthService.login', () => {
     expect(t.verifier.verify).not.toHaveBeenCalled();
     expect(t.sessionsService.create).not.toHaveBeenCalled();
     expect(t.audit).toEqual([
-      expect.objectContaining({ action: 'login_blocked', targetUserId: UUID, details: { reason: 'locked' } }),
+      expect.objectContaining({
+        action: 'login_blocked',
+        targetUserId: UUID,
+        details: { reason: 'locked' },
+      }),
     ]);
   });
 
@@ -365,7 +612,10 @@ describe('AuthService.login', () => {
     afterEach(() => jest.useRealTimers());
 
     it('lock date today → 403, tomorrow → allowed', async () => {
-      jest.useFakeTimers({ now: new Date('2026-12-17T03:00:00Z'), doNotFake: ['nextTick', 'setImmediate'] });
+      jest.useFakeTimers({
+        now: new Date('2026-12-17T03:00:00Z'),
+        doNotFake: ['nextTick', 'setImmediate'],
+      });
       const today = setup({ users: [makeUser({ lockDate: new Date('2026-12-17T00:00:00Z') })] });
       await expectCode(today.login(), 403, ERROR_CODES.ACCOUNT_LOCKED);
       expect(today.verifier.verify).not.toHaveBeenCalled();
@@ -435,12 +685,388 @@ describe('AuthService.login', () => {
   });
 });
 
+describe('AuthService two-step verification (#22229)', () => {
+  const admin = (over: Partial<FakeUser> = {}) =>
+    makeUser({ role: 'hq_admin', email: 'taro.yamada@example.com', ...over });
+  const asChallenge = (r: unknown) => r as MfaChallengeResponse;
+  const T0 = new Date('2026-12-17T03:00:00.000Z');
+
+  afterEach(() => jest.useRealTimers());
+  const freeze = (at: Date = T0) =>
+    jest.useFakeTimers({ now: at, doNotFake: ['nextTick', 'setImmediate'] });
+
+  describe('login', () => {
+    it.each(['hq_admin', 'area_admin', 'facility_manager'])(
+      '%s with the right password → challenge without token; code emailed; mfa_code_sent; no session',
+      async (role) => {
+        freeze();
+        const t = setup({ users: [admin({ role, failedLoginCount: 2 })] });
+        const res = await t.login();
+        expect(res).toEqual({
+          mfaRequired: true,
+          challengeId: 'challenge-1',
+          maskedEmail: 't*****@example.com',
+          expiresAt: '2026-12-17T03:10:00.000Z',
+          resendAvailableAt: '2026-12-17T03:01:00.000Z',
+        });
+        expect(res).not.toHaveProperty('token');
+        expect(t.sessionsService.create).not.toHaveBeenCalled();
+        expect(t.users[0].failedLoginCount).toBe(0);
+        expect(t.users[0].lastLoginAt).toBeNull();
+        expect(t.sent).toHaveLength(1);
+        expect(t.sent[0].to).toBe('taro.yamada@example.com');
+        expect(t.codeInMail()).toMatch(/^[0-9]{6}$/);
+        expect(t.audit).toEqual([
+          expect.objectContaining({
+            action: 'mfa_code_sent',
+            ip: '203.0.113.9',
+            details: { resend: false },
+          }),
+        ]);
+      },
+    );
+
+    it('admin switch off → admins get a session at once', async () => {
+      const t = setup({ users: [admin()], policy: { adminRequired: false } });
+      const res = await t.login();
+      expect(res).toMatchObject({ token: 'token-1' });
+      expect(t.sent).toEqual([]);
+    });
+
+    it('staff: no code by default; with two_factor_enabled or the staff switch → code', async () => {
+      expect(await setup().login()).toMatchObject({ token: 'token-1' });
+      const personal = setup({ users: [makeUser({ twoFactorEnabled: true })] });
+      expect(await personal.login()).toMatchObject({ mfaRequired: true });
+      const all = setup({ policy: { staffRequired: true } });
+      expect(await all.login()).toMatchObject({ mfaRequired: true });
+    });
+
+    it('code required but no email → 403 MFA_UNAVAILABLE, login_blocked no_email, nothing sent', async () => {
+      const t = setup({
+        users: [makeUser({ email: null, failedLoginCount: 1 })],
+        policy: { staffRequired: true },
+      });
+      await expectCode(t.login(), 403, ERROR_CODES.MFA_UNAVAILABLE);
+      expect(t.users[0].failedLoginCount).toBe(0);
+      expect(t.sent).toEqual([]);
+      expect(t.challenges.rows).toEqual([]);
+      expect(t.sessionsService.create).not.toHaveBeenCalled();
+      expect(t.audit).toEqual([
+        expect.objectContaining({ action: 'login_blocked', details: { reason: 'no_email' } }),
+      ]);
+    });
+
+    it('mail server down → 503, challenge dropped, no mfa_code_sent', async () => {
+      const t = setup({ users: [admin()] });
+      t.setMailError(new ServiceUnavailableException('Mail service unavailable'));
+      await expect(t.login()).rejects.toBeInstanceOf(ServiceUnavailableException);
+      expect(t.challenges.rows).toEqual([]);
+      expect(t.challenges.remove).toHaveBeenCalledWith('row-1');
+      expect(t.audit.filter((e) => e.action === 'mfa_code_sent')).toEqual([]);
+    });
+
+    it('a valid remembered device of the same user skips the code; audited trustedDevice', async () => {
+      const t = setup({ users: [admin()] });
+      t.devices.push({
+        userId: UUID,
+        token: 'dev-ok',
+        revoked: false,
+        expiresAt: new Date('2099-01-01'),
+      });
+      const res = await t.login(PASSWORD, 'T-STAFF-01', undefined, 'dev-ok');
+      expect(res).toMatchObject({ token: 'token-1' });
+      expect(t.trustedDevices.use).toHaveBeenCalledWith(UUID, 'dev-ok');
+      expect(t.sent).toEqual([]);
+      expect(t.audit).toEqual([
+        expect.objectContaining({ action: 'login_succeeded', details: { trustedDevice: true } }),
+      ]);
+    });
+
+    it.each([
+      ['unknown', 'nope'],
+      ['revoked', 'dev-revoked'],
+      ['expired', 'dev-expired'],
+      ["another user's", 'dev-other'],
+    ])('%s remembered-device token → code asked', async (_label, token) => {
+      const t = setup({ users: [admin()] });
+      t.devices.push(
+        { userId: UUID, token: 'dev-revoked', revoked: true, expiresAt: new Date('2099-01-01') },
+        { userId: UUID, token: 'dev-expired', revoked: false, expiresAt: new Date('2000-01-01') },
+        {
+          userId: 'someone-else',
+          token: 'dev-other',
+          revoked: false,
+          expiresAt: new Date('2099-01-01'),
+        },
+      );
+      expect(await t.login(PASSWORD, 'T-STAFF-01', undefined, token)).toMatchObject({
+        mfaRequired: true,
+      });
+    });
+
+    it('a remembered-device token never skips the password', async () => {
+      const t = setup({ users: [admin()] });
+      t.devices.push({
+        userId: UUID,
+        token: 'dev-ok',
+        revoked: false,
+        expiresAt: new Date('2099-01-01'),
+      });
+      t.setVerifier('invalid');
+      await expectCode(
+        t.login('wrong', 'T-STAFF-01', undefined, 'dev-ok'),
+        401,
+        ERROR_CODES.INVALID_CREDENTIALS,
+      );
+      expect(t.trustedDevices.use).not.toHaveBeenCalled();
+    });
+
+    it('account locked between the password check and the code → 403, nothing sent', async () => {
+      const t = setup({ users: [admin()] });
+      t.verifier.verify.mockImplementationOnce(async () => {
+        t.users[0].status = 'locked';
+        return 'ok';
+      });
+      await expectCode(t.login(), 403, ERROR_CODES.ACCOUNT_LOCKED);
+      expect(t.sent).toEqual([]);
+    });
+  });
+
+  describe('verifyMfa', () => {
+    async function pending(over: Partial<FakeUser> = {}) {
+      const t = setup({ users: [admin(over)] });
+      const challenge = asChallenge(await t.login());
+      t.audit.length = 0;
+      const verify = (code: string, extra: { rememberDevice?: boolean; device?: string } = {}) =>
+        t.service.verifyMfa({ challengeId: challenge.challengeId, code, ...extra }, t.ctx);
+      return { ...t, challenge, verify };
+    }
+    const wrongOf = (code: string) => (code === '000000' ? '000001' : '000000');
+
+    it('right code → session usable, login_succeeded { mfa: true }, lastLoginAt set; no device by default', async () => {
+      const t = await pending();
+      const res = await t.verify(t.codeInMail());
+      expect(res).toEqual({
+        token: 'token-1',
+        expiresAt: '2027-01-16T00:00:00.000Z',
+        user: {
+          id: UUID,
+          employeeCode: 'T-STAFF-01',
+          name: 'Test Staff',
+          displayName: null,
+          role: 'hq_admin',
+        },
+      });
+      expect(t.users[0].lastLoginAt).toBeInstanceOf(Date);
+      expect(t.trustedDevices.create).not.toHaveBeenCalled();
+      expect(t.audit).toEqual([
+        expect.objectContaining({
+          action: 'login_succeeded',
+          ip: '203.0.113.9',
+          details: { mfa: true },
+        }),
+      ]);
+    });
+
+    it('rememberDevice → device token valid 30 days; device_remembered audited with the device', async () => {
+      freeze();
+      const t = await pending();
+      const res = (await t.verify(t.codeInMail(), {
+        rememberDevice: true,
+        device: 'Pixel 9',
+      })) as MfaVerifyResponse;
+      expect(res.trustedDeviceToken).toBe('device-1');
+      expect(res.trustedDeviceExpiresAt).toBe('2027-01-16T03:00:00.000Z');
+      expect(t.trustedDevices.create).toHaveBeenCalledWith(
+        UUID,
+        expect.objectContaining({ device: 'Pixel 9', ip: '203.0.113.9' }),
+        expect.anything(),
+        expect.any(Date),
+      );
+      expect(t.audit.map((e) => e.action)).toEqual(['login_succeeded', 'device_remembered']);
+      expect(t.audit[1]).toMatchObject({ device: 'Pixel 9', ip: '203.0.113.9' });
+    });
+
+    it('wrong code → 401 MFA_CODE_INVALID with mfa_failed { attempts }; the 5th → EXPIRED; the right code then fails', async () => {
+      const t = await pending();
+      const right = t.codeInMail();
+      for (let i = 1; i <= 4; i++)
+        await expectCode(t.verify(wrongOf(right)), 401, ERROR_CODES.MFA_CODE_INVALID);
+      await expectCode(t.verify(wrongOf(right)), 401, ERROR_CODES.MFA_CHALLENGE_EXPIRED);
+      await expectCode(t.verify(right), 401, ERROR_CODES.MFA_CHALLENGE_EXPIRED);
+      expect(t.audit.map((e) => e.details)).toEqual(
+        [1, 2, 3, 4, 5].map((attempts) => ({ attempts })),
+      );
+      expect(t.sessionsService.create).not.toHaveBeenCalled();
+    });
+
+    it('the right code on the 5th try still works', async () => {
+      const t = await pending();
+      const right = t.codeInMail();
+      for (let i = 1; i <= 4; i++) await t.verify(wrongOf(right)).catch(() => undefined);
+      await expect(t.verify(right)).resolves.toMatchObject({ token: 'token-1' });
+    });
+
+    it('a code works once: the second use → EXPIRED', async () => {
+      const t = await pending();
+      await t.verify(t.codeInMail());
+      await expectCode(t.verify(t.codeInMail()), 401, ERROR_CODES.MFA_CHALLENGE_EXPIRED);
+      expect(t.sessionsService.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('two parallel right verifies → exactly one session', async () => {
+      const t = await pending();
+      const code = t.codeInMail();
+      const results = await Promise.allSettled([t.verify(code), t.verify(code)]);
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      expect(t.sessionsService.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('unknown challenge → EXPIRED, nothing audited', async () => {
+      const t = setup({ users: [admin()] });
+      await expectCode(
+        t.service.verifyMfa({ challengeId: 'nope', code: '123456' }, t.ctx),
+        401,
+        ERROR_CODES.MFA_CHALLENGE_EXPIRED,
+      );
+      expect(t.audit).toEqual([]);
+    });
+
+    it('expiry with a fixed clock: works at 9:59, refused at 10:00', async () => {
+      freeze();
+      const t = await pending();
+      jest.setSystemTime(new Date(T0.getTime() + 10 * 60_000 - 1000));
+      await expect(t.verify(t.codeInMail())).resolves.toMatchObject({ token: 'token-1' });
+
+      freeze();
+      const late = await pending();
+      jest.setSystemTime(new Date(T0.getTime() + 10 * 60_000));
+      await expectCode(late.verify(late.codeInMail()), 401, ERROR_CODES.MFA_CHALLENGE_EXPIRED);
+    });
+
+    it.each([
+      ['locked', { status: 'locked' as const }, 'locked'],
+      ['retired', { status: 'retired' as const }, 'retired'],
+    ])(
+      'account %s while waiting for the code → 403 ACCOUNT_LOCKED, no session',
+      async (_l, change, reason) => {
+        const t = await pending();
+        Object.assign(t.users[0], change);
+        await expectCode(t.verify(t.codeInMail()), 403, ERROR_CODES.ACCOUNT_LOCKED);
+        expect(t.sessionsService.create).not.toHaveBeenCalled();
+        expect(t.audit).toEqual([
+          expect.objectContaining({ action: 'login_blocked', details: { reason } }),
+        ]);
+      },
+    );
+
+    it('never puts codes, challenge ids or device tokens into audit rows', async () => {
+      const t = await pending();
+      const right = t.codeInMail();
+      await t.verify(wrongOf(right)).catch(() => undefined);
+      const res = (await t.verify(right, { rememberDevice: true })) as MfaVerifyResponse;
+      const rows = JSON.stringify(t.audit);
+      expect(rows).not.toContain(right);
+      expect(rows).not.toContain(t.challenge.challengeId);
+      expect(rows).not.toContain(res.trustedDeviceToken);
+      expect(rows).not.toContain(res.token);
+    });
+  });
+
+  describe('resendMfa', () => {
+    async function pending() {
+      freeze();
+      const t = setup({ users: [admin()] });
+      const challenge = asChallenge(await t.login());
+      t.audit.length = 0;
+      const resend = () => t.service.resendMfa({ challengeId: challenge.challengeId }, t.ctx);
+      const verify = (code: string) =>
+        t.service.verifyMfa({ challengeId: challenge.challengeId, code }, t.ctx);
+      const later = (seconds: number) => jest.setSystemTime(new Date(Date.now() + seconds * 1000));
+      return { ...t, challenge, resend, verify, later };
+    }
+
+    it('before 60 seconds → 429 MFA_RESEND_TOO_SOON with resendAvailableAt; nothing sent', async () => {
+      const t = await pending();
+      t.later(59);
+      const err = (await t.resend().catch((e: unknown) => e)) as AppException;
+      expect(err.getStatus()).toBe(429);
+      expect(err.code).toBe(ERROR_CODES.MFA_RESEND_TOO_SOON);
+      expect(err.details).toEqual({ resendAvailableAt: '2026-12-17T03:01:00.000Z' });
+      expect(t.sent).toHaveLength(1);
+    });
+
+    it('after 60 seconds → a new code; the old code is refused; attempts restart; audited resend', async () => {
+      const t = await pending();
+      const old = t.codeInMail();
+      await t.verify(old === '000000' ? '000001' : '000000').catch(() => undefined);
+      t.later(60);
+      const res = await t.resend();
+      expect(res).toEqual({
+        mfaRequired: true,
+        challengeId: t.challenge.challengeId,
+        maskedEmail: 't*****@example.com',
+        expiresAt: '2026-12-17T03:11:00.000Z',
+        resendAvailableAt: '2026-12-17T03:02:00.000Z',
+      });
+      const fresh = t.codeInMail();
+      expect(t.sent).toHaveLength(2);
+      expect(fresh).not.toBe(old);
+      expect(t.challenges.rows[0].attempts).toBe(0);
+      expect(t.audit.map((e) => e.action)).toEqual(['mfa_failed', 'mfa_code_sent']);
+      expect(t.audit[1]).toMatchObject({
+        details: { resend: true, resendCount: 1 },
+        ip: '203.0.113.9',
+      });
+      await expectCode(t.verify(old), 401, ERROR_CODES.MFA_CODE_INVALID);
+      await expect(t.verify(fresh)).resolves.toMatchObject({ token: 'token-1' });
+    });
+
+    it('5 resends allowed, the 6th → EXPIRED', async () => {
+      const t = await pending();
+      for (let i = 1; i <= 5; i++) {
+        t.later(60);
+        await t.resend();
+      }
+      t.later(60);
+      await expectCode(t.resend(), 401, ERROR_CODES.MFA_CHALLENGE_EXPIRED);
+      expect(t.sent).toHaveLength(6);
+    });
+
+    it('used or exhausted challenge → EXPIRED', async () => {
+      const t = await pending();
+      await t.verify(t.codeInMail());
+      t.later(60);
+      await expectCode(t.resend(), 401, ERROR_CODES.MFA_CHALLENGE_EXPIRED);
+    });
+
+    it('mail server down on resend → 503 and the challenge is dropped', async () => {
+      const t = await pending();
+      t.later(60);
+      t.setMailError(new ServiceUnavailableException('Mail service unavailable'));
+      await expect(t.resend()).rejects.toBeInstanceOf(ServiceUnavailableException);
+      expect(t.challenges.rows).toEqual([]);
+    });
+
+    it('account locked meanwhile → 403, nothing sent', async () => {
+      const t = await pending();
+      t.users[0].status = 'locked';
+      t.later(60);
+      await expectCode(t.resend(), 403, ERROR_CODES.ACCOUNT_LOCKED);
+      expect(t.sent).toHaveLength(1);
+    });
+  });
+});
+
 describe('AuthService.logout / forceLogout', () => {
   const actor: AuthUser = { id: 'admin-1', role: 'hq_admin', facilityId: 'hq', regionId: null };
 
   it('logout revokes only the current session and audits logout', async () => {
     const t = setup();
-    t.sessions.push({ userId: UUID, token: 'a', revoked: false }, { userId: UUID, token: 'b', revoked: false });
+    t.sessions.push(
+      { userId: UUID, token: 'a', revoked: false },
+      { userId: UUID, token: 'b', revoked: false },
+    );
     const me: AuthUser = { id: UUID, role: 'staff', facilityId: 'fac-1', regionId: 'r1' };
     await t.service.logout('a', me, t.ctx);
     expect(t.sessions.map((s) => s.revoked)).toEqual([true, false]);
@@ -457,9 +1083,21 @@ describe('AuthService.logout / forceLogout', () => {
   });
 
   it.each<[string, AuthUser, string]>([
-    ['area admin on a peer area admin', { id: 'a1', role: 'area_admin', facilityId: 'ao', regionId: 'r1' }, 'area_admin'],
-    ['facility manager on another facility manager', { id: 'm1', role: 'facility_manager', facilityId: 'fac-1', regionId: 'r1' }, 'facility_manager'],
-    ['facility manager on an hq admin', { id: 'm1', role: 'facility_manager', facilityId: 'fac-1', regionId: 'r1' }, 'hq_admin'],
+    [
+      'area admin on a peer area admin',
+      { id: 'a1', role: 'area_admin', facilityId: 'ao', regionId: 'r1' },
+      'area_admin',
+    ],
+    [
+      'facility manager on another facility manager',
+      { id: 'm1', role: 'facility_manager', facilityId: 'fac-1', regionId: 'r1' },
+      'facility_manager',
+    ],
+    [
+      'facility manager on an hq admin',
+      { id: 'm1', role: 'facility_manager', facilityId: 'fac-1', regionId: 'r1' },
+      'hq_admin',
+    ],
   ])('forceLogout: %s → 404 (role not lockable), nothing revoked', async (_label, who, role) => {
     const t = setup({ users: [makeUser({ role })] });
     t.sessions.push({ userId: UUID, token: 'a', revoked: false });
@@ -470,9 +1108,16 @@ describe('AuthService.logout / forceLogout', () => {
 
   it('forceLogout revokes every session of the target and audits force_logout', async () => {
     const t = setup();
-    t.sessions.push({ userId: UUID, token: 'a', revoked: false }, { userId: UUID, token: 'b', revoked: false });
-    await expect(t.service.forceLogout(actor, UUID, t.ctx)).resolves.toEqual({ revokedSessions: 2 });
-    expect(t.scope.assertCan).toHaveBeenCalledWith(actor, 'account.manage', { facilityId: 'fac-1' });
+    t.sessions.push(
+      { userId: UUID, token: 'a', revoked: false },
+      { userId: UUID, token: 'b', revoked: false },
+    );
+    await expect(t.service.forceLogout(actor, UUID, t.ctx)).resolves.toEqual({
+      revokedSessions: 2,
+    });
+    expect(t.scope.assertCan).toHaveBeenCalledWith(actor, 'account.manage', {
+      facilityId: 'fac-1',
+    });
     expect(t.sessions.every((s) => s.revoked)).toBe(true);
     expect(t.audit).toEqual([
       expect.objectContaining({

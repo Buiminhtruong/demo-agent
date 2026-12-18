@@ -1,6 +1,8 @@
 import { ROLES } from '../constants/roles';
 import {
   DEFAULT_LOGIN_MAX_ATTEMPTS,
+  DEFAULT_TWO_FACTOR_ADMIN_REQUIRED,
+  DEFAULT_TWO_FACTOR_STAFF_REQUIRED,
   loginMaxAttemptsSettingSchema,
   PERMISSION_ACTIONS,
   PERMISSION_MATRIX,
@@ -103,6 +105,15 @@ describe('login max attempts setting', () => {
     ['not an object', 5],
   ])('rejects %s', (_label, body) => {
     expect(loginMaxAttemptsSettingSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('two-step verification settings', () => {
+  it('has the app_settings keys; admins required by default, staff not', () => {
+    expect(SETTING_KEYS.twoFactorAdminRequired).toBe('two_factor_admin_required');
+    expect(SETTING_KEYS.twoFactorStaffRequired).toBe('two_factor_staff_required');
+    expect(DEFAULT_TWO_FACTOR_ADMIN_REQUIRED).toBe(true);
+    expect(DEFAULT_TWO_FACTOR_STAFF_REQUIRED).toBe(false);
   });
 });
 

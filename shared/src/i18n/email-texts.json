@@ -1,0 +1,14 @@
+{
+  "ja": {
+    "mfaCode": {
+      "subject": "【施設トーク】ログイン確認コードのお知らせ",
+      "body": "施設トークのログイン確認コードをお知らせします。\n\n確認コード: {code}\n\nこのコードの有効期限は{minutes}分です。ログイン画面に入力してください。\nこのメールにお心当たりがない場合は、コードを入力せず、管理者にお問い合わせください。\n\n※このメールは送信専用です。返信はできません。"
+    }
+  },
+  "vi": {
+    "mfaCode": {
+      "subject": "[Shisetsu Talk] Mã xác nhận đăng nhập",
+      "body": "Mã xác nhận đăng nhập Shisetsu Talk của bạn:\n\nMã xác nhận: {code}\n\nMã có hiệu lực trong {minutes} phút. Vui lòng nhập mã ở màn hình đăng nhập.\nNếu bạn không đăng nhập, đừng nhập mã này và hãy liên hệ quản trị viên.\n\n* Email này chỉ dùng để gửi, không trả lời được."
+    }
+  }
+}
