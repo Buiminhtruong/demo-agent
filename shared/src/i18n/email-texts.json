@@ -3,12 +3,20 @@
     "mfaCode": {
       "subject": "【施設トーク】ログイン確認コードのお知らせ",
       "body": "施設トークのログイン確認コードをお知らせします。\n\n確認コード: {code}\n\nこのコードの有効期限は{minutes}分です。ログイン画面に入力してください。\nこのメールにお心当たりがない場合は、コードを入力せず、管理者にお問い合わせください。\n\n※このメールは送信専用です。返信はできません。"
+    },
+    "passwordReset": {
+      "subject": "【施設トーク】パスワード再設定のご案内",
+      "body": "施設トークのパスワード再設定のお申し込みを受け付けました。\n\n下記のリンクを開き、新しいパスワードを設定してください。\n{url}\n\nこのリンクの有効期限は{minutes}分です。一度使うと無効になります。\nこのメールにお心当たりがない場合は、このメールを破棄してください。パスワードは変更されません。\n\n※このメールは送信専用です。返信はできません。"
     }
   },
   "vi": {
     "mfaCode": {
       "subject": "[Shisetsu Talk] Mã xác nhận đăng nhập",
       "body": "Mã xác nhận đăng nhập Shisetsu Talk của bạn:\n\nMã xác nhận: {code}\n\nMã có hiệu lực trong {minutes} phút. Vui lòng nhập mã ở màn hình đăng nhập.\nNếu bạn không đăng nhập, đừng nhập mã này và hãy liên hệ quản trị viên.\n\n* Email này chỉ dùng để gửi, không trả lời được."
+    },
+    "passwordReset": {
+      "subject": "[Shisetsu Talk] Hướng dẫn đặt lại mật khẩu",
+      "body": "Chúng tôi đã nhận yêu cầu đặt lại mật khẩu Shisetsu Talk của bạn.\n\nVui lòng mở link dưới đây và đặt mật khẩu mới.\n{url}\n\nLink có hiệu lực trong {minutes} phút và chỉ dùng được một lần.\nNếu không phải bạn yêu cầu, hãy bỏ qua email này. Mật khẩu sẽ không thay đổi.\n\n* Email này chỉ dùng để gửi, không trả lời được."
     }
   }
 }

@@ -12,6 +12,10 @@ describe('AUDIT_ACTIONS', () => {
       'mfa_code_sent',
       'mfa_failed',
       'device_remembered',
+      'password_reset_requested',
+      'password_reset_completed',
+      'temporary_password_issued',
+      'password_changed',
     ]);
   });
 
