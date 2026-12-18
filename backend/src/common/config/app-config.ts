@@ -16,6 +16,8 @@ export const DEFAULT_MAIL_SMTP_PORT = 1025;
 export const DEFAULT_MAIL_FROM = 'no-reply@shisetsu.local';
 /** Web app address used in emailed links (Expo web dev server). */
 export const DEFAULT_APP_WEB_URL = 'http://localhost:8081';
+/** Redis of docker-compose.yml (realtime fan-out between servers + missed-event log). */
+export const DEFAULT_REDIS_URL = 'redis://localhost:6379';
 
 const blankToUndefined = (v: unknown): unknown =>
   typeof v === 'string' && v.trim() === '' ? undefined : v;
@@ -67,6 +69,16 @@ const envSchema = z.object({
       .transform((v) => v.replace(/\/+$/, ''))
       .default(DEFAULT_APP_WEB_URL),
   ),
+  // redis:// or rediss:// (TLS), with a host; optional database index 0-15.
+  REDIS_URL: optionalText.pipe(
+    z
+      .string()
+      .regex(
+        /^rediss?:\/\/([^\s/@]+@)?[^\s/:@]+(:\d{1,5})?(\/([0-9]|1[0-5]))?\/?$/i,
+        'must be a redis or rediss URL with a host (database 0-15)',
+      )
+      .default(DEFAULT_REDIS_URL),
+  ),
 });
 
 export interface Auth0Config {
@@ -95,6 +107,7 @@ export interface AppConfig {
   mail: MailConfig;
   /** Web app base URL without a trailing slash (links in emails). */
   appWebUrl: string;
+  redisUrl: string;
 }
 
 export function loadConfig(env: Record<string, string | undefined> = process.env): AppConfig {
@@ -138,6 +151,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       from: d.MAIL_FROM,
     },
     appWebUrl: d.APP_WEB_URL,
+    redisUrl: d.REDIS_URL,
   };
 }
 

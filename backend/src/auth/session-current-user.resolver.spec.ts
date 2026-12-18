@@ -8,7 +8,10 @@ const USER: AuthUser = { id: 'u1', role: 'staff', facilityId: 'f1', regionId: 'r
 
 function setup(opts: { sessionUser?: string | null; authUser?: AuthUser | null } = {}) {
   const sessions = {
-    findUserIdByToken: jest.fn(async () => (opts.sessionUser === undefined ? 'u1' : opts.sessionUser)),
+    findLiveSession: jest.fn(async () => {
+      const userId = opts.sessionUser === undefined ? 'u1' : opts.sessionUser;
+      return userId ? { id: 's1', userId } : null;
+    }),
   };
   const permissions = {
     loadAuthUser: jest.fn(async () => (opts.authUser === undefined ? USER : opts.authUser)),
@@ -56,7 +59,7 @@ describe('SessionCurrentUserResolver', () => {
     const t = setup();
     const req = t.req({ authorization: 'Bearer tok' });
     await expect(t.resolver.resolve(req)).resolves.toEqual(USER);
-    expect(t.sessions.findUserIdByToken).toHaveBeenCalledWith('tok');
+    expect(t.sessions.findLiveSession).toHaveBeenCalledWith('tok');
     expect(t.permissions.loadAuthUser).toHaveBeenCalledWith('u1');
     expect((req as AuthenticatedRequest).sessionToken).toBe('tok');
   });
@@ -64,7 +67,7 @@ describe('SessionCurrentUserResolver', () => {
   it('no Authorization header → null without touching the database', async () => {
     const t = setup();
     await expect(t.resolver.resolve(t.req({}))).resolves.toBeNull();
-    expect(t.sessions.findUserIdByToken).not.toHaveBeenCalled();
+    expect(t.sessions.findLiveSession).not.toHaveBeenCalled();
   });
 
   it('ignores self-declared identity headers', async () => {
@@ -84,5 +87,28 @@ describe('SessionCurrentUserResolver', () => {
     const req = t.req({ authorization: 'Bearer tok' });
     await expect(t.resolver.resolve(req)).resolves.toBeNull();
     expect((req as AuthenticatedRequest).sessionToken).toBeUndefined();
+  });
+
+  describe('resolveToken (shared with the realtime handshake)', () => {
+    it('live session of an active user → user and session id', async () => {
+      const t = setup();
+      await expect(t.resolver.resolveToken('tok')).resolves.toEqual({
+        user: USER,
+        sessionId: 's1',
+      });
+      expect(t.sessions.findLiveSession).toHaveBeenCalledWith('tok');
+      expect(t.permissions.loadAuthUser).toHaveBeenCalledWith('u1');
+    });
+
+    it('dead session → null without loading the user', async () => {
+      const t = setup({ sessionUser: null });
+      await expect(t.resolver.resolveToken('tok')).resolves.toBeNull();
+      expect(t.permissions.loadAuthUser).not.toHaveBeenCalled();
+    });
+
+    it('user now locked / retired → null', async () => {
+      const t = setup({ authUser: null });
+      await expect(t.resolver.resolveToken('tok')).resolves.toBeNull();
+    });
   });
 });

@@ -32,12 +32,22 @@ export class SessionCurrentUserResolver implements CurrentUserResolver {
   async resolve(req: Request): Promise<AuthUser | null> {
     const token = bearerTokenOf(req.headers.authorization);
     if (!token) return null;
-    const userId = await this.sessions.findUserIdByToken(token);
-    if (!userId) return null;
-    const user = await this.permissions.loadAuthUser(userId);
-    if (!user) return null;
+    const resolved = await this.resolveToken(token);
+    if (!resolved) return null;
     // Logout needs to know which session to revoke.
     (req as AuthenticatedRequest).sessionToken = token;
-    return user;
+    return resolved.user;
+  }
+
+  /**
+   * The same check for a bare token (also used by the realtime handshake and its re-checks):
+   * live session, then an account that may still use the app.
+   */
+  async resolveToken(token: string): Promise<{ user: AuthUser; sessionId: string } | null> {
+    const session = await this.sessions.findLiveSession(token);
+    if (!session) return null;
+    const user = await this.permissions.loadAuthUser(session.userId);
+    if (!user) return null;
+    return { user, sessionId: session.id };
   }
 }

@@ -57,6 +57,14 @@ export class SessionsService {
 
   /** User id of a live session (exists, not revoked, not expired); otherwise null. */
   async findUserIdByToken(token: string, now: Date = new Date()): Promise<string | null> {
+    return (await this.findLiveSession(token, now))?.userId ?? null;
+  }
+
+  /** Id and user of a live session (exists, not revoked, not expired); otherwise null. */
+  async findLiveSession(
+    token: string,
+    now: Date = new Date(),
+  ): Promise<{ id: string; userId: string } | null> {
     if (!token || token.length > MAX_TOKEN_LENGTH) return null;
     const session = await this.prisma.userSession.findUnique({
       where: { tokenHash: hashToken(token) },
@@ -71,7 +79,7 @@ export class SessionsService {
         data: { lastSeenAt: now },
       });
     }
-    return session.userId;
+    return { id: session.id, userId: session.userId };
   }
 
   /** Revokes one session; returns whether a live session was revoked. */

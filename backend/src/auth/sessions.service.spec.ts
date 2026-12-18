@@ -152,6 +152,36 @@ describe('SessionsService', () => {
     });
   });
 
+  describe('findLiveSession', () => {
+    it('returns the session id and user of a live session', async () => {
+      const { service, rows } = setup();
+      const { token } = await service.create('u1', { device: null, ip: null }, undefined, T0);
+      await expect(service.findLiveSession(token, at(1000))).resolves.toEqual({
+        id: rows[0].id,
+        userId: 'u1',
+      });
+    });
+
+    it.each([
+      ['unknown token', 'nope'],
+      ['empty token', ''],
+      ['oversized token', 'x'.repeat(10_000)],
+    ])('%s → null', async (_label, token) => {
+      const { service } = setup();
+      await service.create('u1', { device: null, ip: null }, undefined, T0);
+      await expect(service.findLiveSession(token, T0)).resolves.toBeNull();
+    });
+
+    it('revoked or expired session → null', async () => {
+      const { service } = setup('1');
+      const a = await service.create('u1', { device: null, ip: null }, undefined, T0);
+      const b = await service.create('u1', { device: null, ip: null }, undefined, T0);
+      await service.revoke(a.token, at(1));
+      await expect(service.findLiveSession(a.token, at(2))).resolves.toBeNull();
+      await expect(service.findLiveSession(b.token, b.expiresAt)).resolves.toBeNull();
+    });
+  });
+
   it('revoke returns true once, then false', async () => {
     const { service } = setup();
     const { token } = await service.create('u1', { device: null, ip: null });

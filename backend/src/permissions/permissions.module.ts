@@ -23,11 +23,13 @@ import { SettingsService } from './settings.service';
     PermissionsService,
     ScopeService,
     SettingsService,
-    { provide: CURRENT_USER_RESOLVER, useClass: SessionCurrentUserResolver },
+    SessionCurrentUserResolver,
+    { provide: CURRENT_USER_RESOLVER, useExisting: SessionCurrentUserResolver },
     { provide: APP_GUARD, useClass: PermissionsGuard },
     // Runs after PermissionsGuard (global guards run in registration order).
     { provide: APP_GUARD, useClass: PasswordChangeGuard },
   ],
-  exports: [PermissionsService, ScopeService, SettingsService],
+  // The resolver is exported for the realtime handshake (same identity rule as HTTP).
+  exports: [PermissionsService, ScopeService, SettingsService, SessionCurrentUserResolver],
 })
 export class PermissionsModule {}
