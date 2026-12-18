@@ -20,7 +20,12 @@ import {
 import type { Request } from 'express';
 import type { z } from 'zod';
 import type { AuthenticatedRequest, AuthUser } from '../permissions/current-user';
-import { CurrentUser, Public, RequirePermission } from '../permissions/decorators';
+import {
+  AllowPasswordChangeRequired,
+  CurrentUser,
+  Public,
+  RequirePermission,
+} from '../permissions/decorators';
 import { AuthService, type RequestContext } from './auth.service';
 
 /**
@@ -41,7 +46,7 @@ export function requestContextOf(req: Request): RequestContext {
  * Parses a public request body; 400 lists field names and issue codes only, never the typed
  * values (passwords, codes, tokens).
  */
-function parseBody<T extends z.ZodType>(schema: T, body: unknown): z.output<T> {
+export function parseBody<T extends z.ZodType>(schema: T, body: unknown): z.output<T> {
   const parsed = schema.safeParse(body);
   if (!parsed.success) {
     const fields = parsed.error.issues.map((i) => `${i.path.join('.') || '(root)'} (${i.code})`);
@@ -78,6 +83,7 @@ export class AuthController {
   }
 
   @Post('auth/logout')
+  @AllowPasswordChangeRequired()
   @HttpCode(HttpStatus.NO_CONTENT)
   async logout(@CurrentUser() user: AuthUser, @Req() req: AuthenticatedRequest): Promise<void> {
     if (!req.sessionToken) throw new UnauthorizedException('Authentication required');

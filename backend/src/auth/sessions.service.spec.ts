@@ -14,11 +14,17 @@ interface Row {
   revokedAt: Date | null;
 }
 
-type Where = Partial<Record<keyof Row, unknown>> & { expiresAt?: { gt: Date } };
+type Where = Partial<Record<keyof Row, unknown>> & {
+  expiresAt?: { gt: Date };
+  tokenHash?: string | { not: string };
+};
 
 function matches(row: Row, where: Where): boolean {
   return Object.entries(where).every(([key, cond]) => {
     const value = row[key as keyof Row];
+    if (cond && typeof cond === 'object' && 'not' in cond) {
+      return value !== (cond as { not: unknown }).not;
+    }
     if (cond && typeof cond === 'object' && 'gt' in cond) {
       return value instanceof Date && value > (cond as { gt: Date }).gt;
     }
@@ -61,7 +67,12 @@ describe('SessionsService', () => {
 
   it('creates a 32-byte base64url token, stores only its SHA-256 and expires after the TTL', async () => {
     const { service, rows } = setup('30');
-    const { token, expiresAt } = await service.create('u1', { device: 'iPhone', ip: '1.2.3.4' }, undefined, T0);
+    const { token, expiresAt } = await service.create(
+      'u1',
+      { device: 'iPhone', ip: '1.2.3.4' },
+      undefined,
+      T0,
+    );
 
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(Buffer.from(token, 'base64url')).toHaveLength(32);
@@ -107,8 +118,15 @@ describe('SessionsService', () => {
 
     it('expired session → null (exactly at expiry and after)', async () => {
       const { service } = setup('1');
-      const { token, expiresAt } = await service.create('u1', { device: null, ip: null }, undefined, T0);
-      await expect(service.findUserIdByToken(token, new Date(expiresAt.getTime() - 1))).resolves.toBe('u1');
+      const { token, expiresAt } = await service.create(
+        'u1',
+        { device: null, ip: null },
+        undefined,
+        T0,
+      );
+      await expect(
+        service.findUserIdByToken(token, new Date(expiresAt.getTime() - 1)),
+      ).resolves.toBe('u1');
       await expect(service.findUserIdByToken(token, expiresAt)).resolves.toBeNull();
     });
 
@@ -155,5 +173,19 @@ describe('SessionsService', () => {
     await expect(service.findUserIdByToken(b.token, at(2000))).resolves.toBeNull();
     await expect(service.findUserIdByToken(other.token, at(2000))).resolves.toBe('u2');
     await expect(service.revokeAllForUser('u1', undefined, at(3000))).resolves.toBe(0);
+  });
+
+  it('revokeOthersForUser keeps the given session and revokes the other live ones', async () => {
+    const { service } = setup();
+    const current = await service.create('u1', { device: 'a', ip: null }, undefined, T0);
+    const phone = await service.create('u1', { device: 'b', ip: null }, undefined, T0);
+    const other = await service.create('u2', { device: null, ip: null }, undefined, T0);
+
+    await expect(
+      service.revokeOthersForUser('u1', current.token, undefined, at(1000)),
+    ).resolves.toBe(1);
+    await expect(service.findUserIdByToken(current.token, at(2000))).resolves.toBe('u1');
+    await expect(service.findUserIdByToken(phone.token, at(2000))).resolves.toBeNull();
+    await expect(service.findUserIdByToken(other.token, at(2000))).resolves.toBe('u2');
   });
 });

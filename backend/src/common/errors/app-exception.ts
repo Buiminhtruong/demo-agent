@@ -66,3 +66,47 @@ export const mfaUnavailable = (): AppException =>
     ERROR_CODES.MFA_UNAVAILABLE,
     'Two-step verification unavailable: no email address',
   );
+
+/** New password breaks the policy or Auth0 refused it. */
+export const passwordTooWeak = (): AppException =>
+  new AppException(HttpStatus.BAD_REQUEST, ERROR_CODES.PASSWORD_TOO_WEAK, 'Password too weak');
+
+/** New password equals the current one. */
+export const passwordSameAsCurrent = (): AppException =>
+  new AppException(
+    HttpStatus.BAD_REQUEST,
+    ERROR_CODES.PASSWORD_SAME_AS_CURRENT,
+    'New password equals the current password',
+  );
+
+/** Wrong current password on a password change. */
+export const currentPasswordInvalid = (): AppException =>
+  new AppException(
+    HttpStatus.BAD_REQUEST,
+    ERROR_CODES.CURRENT_PASSWORD_INVALID,
+    'Current password is invalid',
+  );
+
+/** Reset link unknown, used, expired, or the account is no longer active. */
+export const resetTokenInvalid = (): AppException =>
+  new AppException(
+    HttpStatus.BAD_REQUEST,
+    ERROR_CODES.RESET_TOKEN_INVALID,
+    'Reset link is invalid or expired',
+  );
+
+/** Right temporary password, but past its validity. */
+export const tempPasswordExpired = (): AppException =>
+  new AppException(
+    HttpStatus.FORBIDDEN,
+    ERROR_CODES.TEMP_PASSWORD_EXPIRED,
+    'Temporary password expired',
+  );
+
+/** Logged in with a temporary password: change it first. */
+export const passwordChangeRequired = (): AppException =>
+  new AppException(
+    HttpStatus.FORBIDDEN,
+    ERROR_CODES.PASSWORD_CHANGE_REQUIRED,
+    'Password change required',
+  );

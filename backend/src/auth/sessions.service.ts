@@ -96,4 +96,23 @@ export class SessionsService {
     });
     return count;
   }
+
+  /** Revokes every live session of a user except the one of `keepToken`; returns how many. */
+  async revokeOthersForUser(
+    userId: string,
+    keepToken: string,
+    tx?: Prisma.TransactionClient,
+    now: Date = new Date(),
+  ): Promise<number> {
+    const { count } = await (tx ?? this.prisma).userSession.updateMany({
+      where: {
+        userId,
+        revokedAt: null,
+        expiresAt: { gt: now },
+        tokenHash: { not: hashToken(keepToken) },
+      },
+      data: { revokedAt: now },
+    });
+    return count;
+  }
 }
