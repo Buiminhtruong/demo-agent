@@ -13,6 +13,8 @@ import {
   buildConnectionOptions,
   buildBruteForcePayload,
   mergeGrantTypes,
+  mergeScopes,
+  MANAGEMENT_SCOPES,
   buildUserBody,
   runSetup,
 } from './lib.mjs';
@@ -29,8 +31,9 @@ const ENV = {
 };
 
 // Stateful in-memory Auth0 tenant behind a fake fetch.
-function fakeTenant({ connections = [], app, brute, users = [] } = {}) {
+function fakeTenant({ connections = [], app, brute, users = [], grants = [] } = {}) {
   const state = {
+    grants: [...grants],
     connections: [...connections],
     app: app ?? { client_id: 'app-id', token_endpoint_auth_method: 'client_secret_post', grant_types: ['authorization_code'] },
     brute: brute ?? { enabled: true, max_attempts: 10, mode: 'count_per_identifier', shields: ['block', 'user_notification'] },
@@ -47,6 +50,21 @@ function fakeTenant({ connections = [], app, brute, users = [] } = {}) {
     const body = init.body ? JSON.parse(init.body) : undefined;
     state.calls.push({ method, path, body, query: Object.fromEntries(url.searchParams) });
     if (path === '/oauth/token') return json(200, { access_token: 'mgmt-token-abc', expires_in: 3600 });
+    if (path === '/api/v2/client-grants' && method === 'GET') {
+      const q = Object.fromEntries(url.searchParams);
+      return json(200, state.grants.filter((g) => g.client_id === q.client_id && g.audience === q.audience));
+    }
+    if (path === '/api/v2/client-grants' && method === 'POST') {
+      const grant = { id: `cgr_${state.nextId++}`, ...body };
+      state.grants.push(grant);
+      return json(201, grant);
+    }
+    const g = /^\/api\/v2\/client-grants\/([^/]+)$/.exec(path);
+    if (g && method === 'PATCH') {
+      const grant = state.grants.find((x) => x.id === g[1]);
+      Object.assign(grant, body);
+      return json(200, grant);
+    }
     if (path === '/api/v2/connections' && method === 'GET') {
       const name = url.searchParams.get('name');
       return json(200, state.connections.filter((c) => c.name === name));
@@ -62,6 +80,7 @@ function fakeTenant({ connections = [], app, brute, users = [] } = {}) {
     if (m && method === 'PATCH') {
       const conn = state.connections.find((c) => c.id === m[1]);
       conn.options = body.options;
+      conn.patches = [...(conn.patches ?? []), body];
       return json(200, conn);
     }
     if (/^\/api\/v2\/clients\//.test(path)) {
@@ -189,9 +208,25 @@ test('brute-force payload is enabled, 10 attempts, per user + IP, block only', (
   });
 });
 
-test('mergeGrantTypes keeps existing grants and adds password and password-realm once', () => {
-  assert.deepEqual(mergeGrantTypes(['authorization_code']), ['authorization_code', 'password', REALM]);
-  assert.deepEqual(mergeGrantTypes(['password', REALM]), ['password', REALM]);
+test('mergeGrantTypes keeps existing grants and adds password, password-realm and client_credentials once', () => {
+  assert.deepEqual(mergeGrantTypes(['authorization_code']), [
+    'authorization_code',
+    'password',
+    REALM,
+    'client_credentials',
+  ]);
+  assert.deepEqual(mergeGrantTypes(['password', REALM, 'client_credentials']), [
+    'password',
+    REALM,
+    'client_credentials',
+  ]);
+});
+
+test('mergeScopes keeps existing scopes and adds missing ones once', () => {
+  assert.deepEqual(MANAGEMENT_SCOPES, ['read:users', 'update:users']);
+  assert.deepEqual(mergeScopes(['read:clients']), ['read:clients', 'read:users', 'update:users']);
+  assert.deepEqual(mergeScopes(['update:users', 'read:users']), ['update:users', 'read:users']);
+  assert.deepEqual(mergeScopes(undefined), ['read:users', 'update:users']);
 });
 
 test('buildUserBody uses lowercase username and sets email only when the account has one', () => {
@@ -213,8 +248,26 @@ test('first run creates connection, updates app and brute-force; password never 
   assert.equal(created.options.disable_signup, true);
   assert.equal(created.options.attributes.username.signup.status, 'required');
   assert.equal(created.options.attributes.email.signup.status, 'optional');
-  assert.deepEqual(results.map((r) => r.status), ['created', 'updated', 'updated', 'created', 'created', 'created', 'created']);
-  assert.deepEqual(tenant.state.app.grant_types, ['authorization_code', 'password', REALM]);
+  assert.deepEqual(results.map((r) => r.status), [
+    'created',
+    'updated',
+    'created',
+    'updated',
+    'created',
+    'created',
+    'created',
+    'created',
+  ]);
+  assert.deepEqual(tenant.state.app.grant_types, ['authorization_code', 'password', REALM, 'client_credentials']);
+  assert.equal(created.options.password_policy, 'good');
+  assert.deepEqual(tenant.state.grants, [
+    {
+      id: tenant.state.grants[0].id,
+      client_id: 'app-id',
+      audience: 'https://demo.jp.auth0.com/api/v2/',
+      scope: ['read:users', 'update:users'],
+    },
+  ]);
   assert.equal(tenant.state.app.token_endpoint_ip_header_trusted, true);
   assert.equal(tenant.state.brute.max_attempts, 10);
   assert.deepEqual(tenant.state.brute.shields, ['block']);
@@ -230,7 +283,8 @@ test('second run is idempotent: no duplicates, connection and users updated in p
   const { tenant, results, lines } = await setup({ users: true, tenant: first.tenant });
   assert.equal(tenant.state.connections.length, 1);
   assert.equal(tenant.state.users.length, 4);
-  assert.deepEqual(results.map((r) => r.status), ['updated', 'ok', 'ok', 'updated', 'updated', 'updated', 'updated']);
+  assert.deepEqual(results.map((r) => r.status), ['updated', 'ok', 'ok', 'ok', 'updated', 'updated', 'updated', 'updated']);
+  assert.equal(tenant.state.grants.length, 1);
   const posts = tenant.state.calls.filter((c) => c.method === 'POST' && c.path === '/api/v2/connections');
   assert.equal(posts.length, 1);
   const hq = tenant.state.users.find((u) => u.username === 't-hq-01');
@@ -254,7 +308,7 @@ test('brute-force already correct is reported ok and not patched', async () => {
     brute: { enabled: true, max_attempts: 10, mode: 'count_per_identifier_and_ip', shields: ['block'] },
   });
   const { results } = await setup({ tenant });
-  assert.equal(results[2].status, 'ok');
+  assert.equal(results[3].status, 'ok');
   assert.ok(!tenant.state.calls.some((c) => c.method === 'PATCH' && c.path.includes('brute-force')));
 });
 
@@ -267,4 +321,43 @@ test('without --users no user is created', async () => {
   const { tenant } = await setup({ users: false });
   assert.equal(tenant.state.users.length, 0);
   assert.ok(!tenant.state.calls.some((c) => c.path === '/api/v2/users'));
+});
+
+test('existing password policy is kept; a missing one becomes good', async () => {
+  const strict = fakeTenant({
+    connections: [{ id: 'con_a', name: 'shisetsu-users', strategy: 'auth0', options: { password_policy: 'excellent' } }],
+  });
+  await setup({ tenant: strict });
+  assert.equal(strict.state.connections[0].options.password_policy, 'excellent');
+  const unset = fakeTenant({
+    connections: [{ id: 'con_b', name: 'shisetsu-users', strategy: 'auth0', options: { disable_signup: false } }],
+  });
+  await setup({ tenant: unset });
+  assert.equal(unset.state.connections[0].options.password_policy, 'good');
+});
+
+test('existing Management API grant missing a scope gets it added, others kept', async () => {
+  const tenant = fakeTenant({
+    grants: [{ id: 'cgr_x', client_id: 'app-id', audience: 'https://demo.jp.auth0.com/api/v2/', scope: ['read:users', 'read:clients'] }],
+  });
+  const { results, lines } = await setup({ tenant });
+  assert.equal(results[2].status, 'updated');
+  assert.deepEqual(tenant.state.grants, [
+    {
+      id: 'cgr_x',
+      client_id: 'app-id',
+      audience: 'https://demo.jp.auth0.com/api/v2/',
+      scope: ['read:users', 'read:clients', 'update:users'],
+    },
+  ]);
+  assert.ok(lines.some((l) => l.includes('Management API grant')));
+});
+
+test('existing Management API grant with both scopes is ok and not patched', async () => {
+  const tenant = fakeTenant({
+    grants: [{ id: 'cgr_y', client_id: 'app-id', audience: 'https://demo.jp.auth0.com/api/v2/', scope: ['update:users', 'read:users'] }],
+  });
+  const { results } = await setup({ tenant });
+  assert.equal(results[2].status, 'ok');
+  assert.ok(!tenant.state.calls.some((c) => c.method === 'PATCH' && c.path.startsWith('/api/v2/client-grants')));
 });

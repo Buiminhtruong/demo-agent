@@ -1,4 +1,5 @@
-// Idempotent Auth0 tenant setup for the real login (#22228). Works on the trial tenant and on the customer's tenant.
+// Idempotent Auth0 tenant setup for the real login (#22228) and password changes (#22230).
+// Works on the trial tenant and on the customer's tenant.
 // Reuses the Management API client (token, 429 retry, redaction) from the trial scripts instead of copying it.
 import { existsSync } from 'node:fs';
 import process from 'node:process';
@@ -10,6 +11,10 @@ export const DEFAULT_CONNECTION = 'shisetsu-users';
 // = the highest login_max_attempts the app allows (10), so the backend's per-person lock always fires before Auth0's per user + IP block.
 export const MAX_ATTEMPTS = 10;
 export const BRUTE_FORCE_PATH = '/api/v2/attack-protection/brute-force-protection';
+// The backend sets passwords through the Management API with the login app's own credentials (#22230).
+export const MANAGEMENT_SCOPES = ['read:users', 'update:users'];
+// Same rule as the app's newPasswordSchema (8+ characters, 3 of 4 kinds). Only set when the connection has none.
+export const PASSWORD_POLICY = 'good';
 
 export const BASE_ENV = ['AUTH0_DOMAIN', 'AUTH0_MGMT_CLIENT_ID', 'AUTH0_MGMT_CLIENT_SECRET', 'AUTH0_CLIENT_ID'];
 
@@ -94,9 +99,9 @@ export function buildBruteForcePayload() {
   return { enabled: true, max_attempts: MAX_ATTEMPTS, mode: 'count_per_identifier_and_ip', shields: ['block'] };
 }
 
-// Grant types the login app needs, merged with what it already has.
+// Grant types the login app needs (login + Management API token), merged with what it already has.
 export function mergeGrantTypes(existing = []) {
-  const needed = ['password', GRANT_PASSWORD_REALM];
+  const needed = ['password', GRANT_PASSWORD_REALM, 'client_credentials'];
   const merged = [...existing];
   for (const g of needed) if (!merged.includes(g)) merged.push(g);
   return merged;
@@ -114,6 +119,13 @@ export function buildUserBody(account, { connection, password }) {
     body.verify_email = false;
   }
   return body;
+}
+
+// Management API scopes of the login app, merged with what its grant already has.
+export function mergeScopes(existing = []) {
+  const merged = [...(existing ?? [])];
+  for (const s of MANAGEMENT_SCOPES) if (!merged.includes(s)) merged.push(s);
+  return merged;
 }
 
 function sameJson(a, b) {
@@ -146,7 +158,8 @@ export async function ensureConnection(client, { name, appClientId }) {
   let status = existing ? 'updated' : 'created';
   let used = 0;
   for (let i = 0; i < variants.length; i += 1) {
-    const options = existing ? { ...(existing.options ?? {}), ...variants[i] } : variants[i];
+    const options = existing ? { ...(existing.options ?? {}), ...variants[i] } : { ...variants[i] };
+    if (!options.password_policy) options.password_policy = PASSWORD_POLICY;
     const isLast = i === variants.length - 1;
     const res = existing
       ? await client.mgmt('PATCH', `/api/v2/connections/${existing.id}`, { body: { options }, allow: isLast ? [] : [400] })
@@ -185,6 +198,23 @@ export async function ensureApp(client, { appClientId }) {
     res = await client.mgmt('PATCH', path, { body: patch });
   }
   return { status: 'updated', ipHeaderSet };
+}
+
+// Client grant of the login app to the Management API (`read:users update:users`); missing scopes are added.
+export async function ensureManagementGrant(client, { domain, appClientId }) {
+  const audience = `https://${domain}/api/v2/`;
+  const found = await client.mgmt('GET', '/api/v2/client-grants', { query: { client_id: appClientId, audience } });
+  const grant = Array.isArray(found.data) ? found.data.find((g) => g.client_id === appClientId && g.audience === audience) : null;
+  if (!grant) {
+    await client.mgmt('POST', '/api/v2/client-grants', {
+      body: { client_id: appClientId, audience, scope: [...MANAGEMENT_SCOPES] },
+    });
+    return { status: 'created' };
+  }
+  const scope = mergeScopes(grant.scope ?? []);
+  if (sameJson(scope, grant.scope ?? [])) return { status: 'ok' };
+  await client.mgmt('PATCH', `/api/v2/client-grants/${encodeURIComponent(grant.id)}`, { body: { scope } });
+  return { status: 'updated' };
 }
 
 export async function ensureBruteForce(client) {
@@ -238,7 +268,10 @@ export async function runSetup(config, { client, log = () => {}, users = false }
     const r = await ensureConnection(client, { name: config.connection, appClientId: config.appClientId });
     return { ...r, detail: r.variant };
   });
-  const app = await step('login app grant types (password, password-realm)', () => ensureApp(client, config));
+  const app = await step('login app grant types (password, password-realm, client_credentials)', () =>
+    ensureApp(client, config),
+  );
+  await step(`login app Management API grant (${MANAGEMENT_SCOPES.join(' ')})`, () => ensureManagementGrant(client, config));
   await step(`brute-force protection (max_attempts ${MAX_ATTEMPTS}, per user + IP)`, () => ensureBruteForce(client));
   if (!app.ipHeaderSet) emit('warn    could not set "Trust Token Endpoint IP Header"; turn it ON in the app settings (Advanced)');
   emit('reminder: app must have "Trust Token Endpoint IP Header" ON so auth0-forwarded-for is used');

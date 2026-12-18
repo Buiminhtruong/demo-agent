@@ -74,7 +74,7 @@ Mật khẩu tài khoản test là giá trị `SEED_TEST_PASSWORD` trong `backen
 App gọi `POST /auth/login` của backend (mã nhân viên + mật khẩu); backend nhờ Auth0 kiểm mật khẩu. Biến môi trường trong `backend/.env` (chỉ ghi tên, giá trị do người cài điền, không commit):
 
 - `AUTH0_DOMAIN`: tên miền tenant Auth0 (vd `xxx.jp.auth0.com`).
-- `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET`: app đăng nhập (Regular Web hoặc Machine to Machine, có grant password, bật "Trust Token Endpoint IP Header").
+- `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET`: app đăng nhập (Regular Web hoặc Machine to Machine, có grant password và client_credentials, bật "Trust Token Endpoint IP Header"). Backend cũng dùng app này gọi Management API để đặt mật khẩu (cần quyền `read:users update:users`, kịch bản cài đặt tự cấp).
 - `AUTH0_CONNECTION`: tên Database connection (mặc định `shisetsu-users`).
 - `AUTH0_MGMT_CLIENT_ID`, `AUTH0_MGMT_CLIENT_SECRET`: app Machine to Machine gọi Management API — chỉ kịch bản cài đặt dùng, backend không cần.
 - `SESSION_TTL_DAYS`: số ngày phiên đăng nhập còn hiệu lực (mặc định 30).
@@ -82,7 +82,7 @@ App gọi `POST /auth/login` của backend (mã nhân viên + mật khẩu); bac
 
 Cài đặt tenant (chạy lại nhiều lần không sao; không tạo dữ liệu `trial-*`):
 
-- `node scripts/auth0-setup/setup.mjs`: tạo/cập nhật connection (tên đăng nhập bắt buộc, email không bắt buộc, tắt tự đăng ký), bật grant password cho app đăng nhập, đặt Auth0 tự chặn sau 10 lần sai (đếm theo người + IP) — bằng mức cao nhất của `login_max_attempts`, để khóa theo người của backend luôn chạy trước.
+- `node scripts/auth0-setup/setup.mjs`: tạo/cập nhật connection (tên đăng nhập bắt buộc, email không bắt buộc, tắt tự đăng ký, chính sách mật khẩu `good` nếu chưa đặt), bật grant password + client_credentials cho app đăng nhập, cấp cho app đó quyền Management API `read:users update:users` (đã có thì chỉ bổ sung quyền thiếu), đặt Auth0 tự chặn sau 10 lần sai (đếm theo người + IP) — bằng mức cao nhất của `login_max_attempts`, để khóa theo người của backend luôn chạy trước.
 - `node scripts/auth0-setup/setup.mjs --users`: làm thêm bước trên và tạo/cập nhật 4 tài khoản test T-HQ-01, T-AREA-01, T-FAC-01, T-STAFF-01 (tên đăng nhập Auth0 = mã viết thường). Tài khoản đã có thì bị đặt lại mật khẩu về `SEED_TEST_PASSWORD`.
 - Kịch bản in mỗi bước một dòng `ok` / `updated` / `created`, không in mật khẩu hay token. Thiếu biến thì chỉ in tên biến thiếu.
 - Nếu kịch bản báo không đặt được "Trust Token Endpoint IP Header", tự bật trong Auth0 Dashboard: Applications, chọn app, Settings, Advanced.
@@ -114,6 +114,19 @@ Biến email trong `backend/.env` (chỉ ghi tên): `MAIL_SMTP_HOST` (mặc đ�
 - Máy dev: `docker compose up -d` bật thêm Mailpit; xem mail đã gửi ở <http://localhost:8025> (không cần điền biến nào).
 - Môi trường thật: SMTP của Amazon SES (vùng Tokyo, vd host `email-smtp.ap-northeast-1.amazonaws.com`), tài khoản SMTP tạo trong SES, `MAIL_FROM` là địa chỉ/tên miền đã xác minh trong SES.
 - Nội dung email (tiếng Nhật, kèm bản tiếng Việt) ở `shared/src/i18n/email-texts.json`, có trong danh sách duyệt câu chữ (`npm run i18n:list`, nhóm "メール / Email").
+
+### Mật khẩu (quên, đổi, mật khẩu tạm)
+
+Mật khẩu chỉ nằm ở Auth0; backend đặt mật khẩu qua Management API (app đăng nhập, quyền `read:users update:users`). Chính sách: 8–128 ký tự, có ít nhất 3 trong 4 loại (chữ thường, chữ hoa, số, ký hiệu) — giống Auth0 `good`. Không đạt, hoặc Auth0 từ chối (đã dùng trước đây, quá phổ biến) → 400 `PASSWORD_TOO_WEAK`.
+
+- `POST /auth/password-reset/request` (`{ employeeCode, device? }`, không cần đăng nhập) → luôn 202 `{ accepted: true }`, không cho biết mã có tồn tại hay có email không. Có email và tài khoản đang hoạt động thì gửi email link `{APP_WEB_URL}/reset-password?token=…` (hết hạn 60 phút, dùng một lần; link mới làm link cũ hết hiệu lực; mỗi người tối đa 1 email / 60 giây). Gửi email lỗi → vẫn 202, link bị hủy, chỉ ghi cảnh báo.
+- `POST /auth/password-reset/confirm` (`{ token, newPassword, device? }`) → 204; link sai / đã dùng / hết hạn / tài khoản không hoạt động → 400 `RESET_TOKEN_INVALID`. Xong thì mọi phiên bị thu hồi. Đặt lại mật khẩu KHÔNG mở khóa tài khoản.
+- `POST /users/:id/temporary-password` (quản trị trong phạm vi, cùng luật với khóa tài khoản: trưởng cơ sở → nhân viên cơ sở mình) → 200 `{ temporaryPassword, expiresAt }` (header `Cache-Control: no-store`, chỉ hiện một lần, 12 ký tự dễ đọc, hiệu lực 7 ngày). Chính mình → 400 `SELF_TEMP_PASSWORD`, người đã nghỉ → 400 `RETIRED`. Mọi phiên của người nhận bị thu hồi.
+- Đăng nhập bằng mật khẩu tạm: response có `passwordChangeRequired: true` (bình thường `false`); mọi API khác trả 403 `PASSWORD_CHANGE_REQUIRED`, trừ đổi mật khẩu và đăng xuất. Quá 7 ngày → 403 `TEMP_PASSWORD_EXPIRED` (nhờ trưởng cơ sở phát lại), không tính là lần sai.
+- `POST /auth/password/change` (đăng nhập, `{ currentPassword, newPassword, device? }`) → 204; sai mật khẩu hiện tại → 400 `CURRENT_PASSWORD_INVALID` và tính một lần sai như đăng nhập (đủ số lần thì khóa); trùng mật khẩu hiện tại → 400 `PASSWORD_SAME_AS_CURRENT`. Xong thì các phiên khác bị thu hồi, phiên đang dùng vẫn chạy.
+- Nhật ký: `password_reset_requested`, `password_reset_completed`, `temporary_password_issued`, `password_changed` (kèm ip + thiết bị, không bao giờ ghi mật khẩu hay token).
+
+Biến trong `backend/.env`: `APP_WEB_URL` — địa chỉ web app dùng trong link email (mặc định `http://localhost:8081`, không có `/` cuối).
 
 ## Ngôn ngữ giao diện (i18n)
 
