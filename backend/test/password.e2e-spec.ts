@@ -20,6 +20,7 @@ import {
 import { hashToken } from '../src/auth/sessions.service';
 import { APP_CONFIG, AppConfig } from '../src/common/config/app-config';
 import { MAIL_SENDER, type MailMessage, type MailSender } from '../src/mail/mail-sender';
+import { deleteAuditLogsForTest } from './audit-maintenance';
 
 /** Initial password of each employee code, known to this test file only. */
 const initialPasswordOf = (code: string) => `Initial-${code.toUpperCase()}-pw1`;
@@ -224,8 +225,8 @@ describe('Password reset, change and temporary passwords over HTTP (real test da
     await prisma.loginChallenge.deleteMany({ where: { userId: { in: ids } } });
     await prisma.trustedDevice.deleteMany({ where: { userId: { in: ids } } });
     await prisma.passwordResetToken.deleteMany({ where: { userId: { in: ids } } });
-    await prisma.auditLog.deleteMany({
-      where: { OR: [{ targetUserId: { in: ids } }, { actorUserId: { in: ids } }] },
+    await deleteAuditLogsForTest(prisma, {
+      OR: [{ targetUserId: { in: ids } }, { actorUserId: { in: ids } }],
     });
     await prisma.appSetting.deleteMany({ where: { key: { in: SETTING_KEYS_USED } } });
     store.clear();
