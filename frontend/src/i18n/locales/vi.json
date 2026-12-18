@@ -152,6 +152,7 @@
       "rememberDevice": "Ghi nhớ thiết bị này {days} ngày",
       "submit": "Xác nhận",
       "resend": "Gửi lại mã",
+      "resendIn": "Có thể gửi lại sau {seconds} giây",
       "resent": "Đã gửi lại mã xác nhận.",
       "invalidCode": "Mã xác nhận không đúng hoặc đã hết hạn."
     },

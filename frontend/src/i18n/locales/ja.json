@@ -152,6 +152,7 @@
       "rememberDevice": "この端末を{days}日間記憶する",
       "submit": "確認",
       "resend": "コードを再送信",
+      "resendIn": "{seconds}秒後に再送信できます",
       "resent": "確認コードを再送信しました。",
       "invalidCode": "確認コードが正しくないか、有効期限が切れています。"
     },

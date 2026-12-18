@@ -29,7 +29,16 @@ describe('no hardcoded UI text', () => {
 
   it('scans at least the known screens', () => {
     expect(tsxFiles.map(rel)).toEqual(
-      expect.arrayContaining(['app/index.tsx', 'app/_layout.tsx']),
+      expect.arrayContaining([
+        'app/index.tsx',
+        'app/_layout.tsx',
+        'app/login.tsx',
+        'app/verify.tsx',
+        'app/forgot-password.tsx',
+        'app/change-password.tsx',
+        'src/auth/session.tsx',
+        'src/ui/text-field.tsx',
+      ]),
     );
   });
 
