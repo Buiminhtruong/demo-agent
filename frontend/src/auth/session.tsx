@@ -22,6 +22,13 @@ export interface PendingChallenge {
 
 export type SignInOutcome = { kind: 'session'; session: Session } | { kind: 'mfa' };
 
+export interface SignOutOptions {
+  /** i18n key of a message to show on the login screen. */
+  notice?: string;
+  /** Forget the session on this device only (the server already ended it or refuses it). */
+  localOnly?: boolean;
+}
+
 export interface AuthContextValue {
   /** false until the stored session has been read. */
   ready: boolean;
@@ -35,8 +42,13 @@ export interface AuthContextValue {
   /** Drops the challenge (back to login), optionally with a message to show there. */
   leaveChallenge(notice?: string): void;
   clearNotice(): void;
-  /** Ends the session on the server (best effort) and forgets it locally. */
-  signOut(): Promise<void>;
+  /** Ends the session on the server (best effort, unless `localOnly`) and forgets it locally. */
+  signOut(options?: SignOutOptions): Promise<void>;
+  /**
+   * Changes the signed-in user's password. On success the session no longer requires a change
+   * and `notice` holds the success message for the home screen. Errors are thrown as is.
+   */
+  changePassword(currentPassword: string, newPassword: string): Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -164,18 +176,38 @@ export function AuthProvider({
 
   const clearNotice = useCallback(() => setNotice(null), []);
 
-  const signOut = useCallback(async () => {
-    const current = session;
-    if (current) {
-      try {
-        await api.logout(current.token);
-      } catch {
-        // Offline or session already ended: forgetting it locally is what matters.
+  const signOut = useCallback(
+    async (options: SignOutOptions = {}) => {
+      const current = session;
+      if (current && !options.localOnly) {
+        try {
+          await api.logout(current.token);
+        } catch {
+          // Offline or session already ended: forgetting it locally is what matters.
+        }
       }
-    }
-    await storage.clearSession();
-    setSession(null);
-  }, [session, storage]);
+      await storage.clearSession();
+      setNotice(options.notice ?? null);
+      setSession(null);
+    },
+    [session, storage],
+  );
+
+  const changePassword = useCallback(
+    async (currentPassword: string, newPassword: string) => {
+      if (!session) throw new Error('No session');
+      await api.changePassword(session.token, {
+        currentPassword,
+        newPassword,
+        device: deviceLabel(),
+      });
+      const next: Session = { ...session, passwordChangeRequired: false };
+      await storage.saveSession(next);
+      setNotice('auth.changePassword.success');
+      setSession(next);
+    },
+    [session, storage],
+  );
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -189,6 +221,7 @@ export function AuthProvider({
       leaveChallenge,
       clearNotice,
       signOut,
+      changePassword,
     }),
     [
       ready,
@@ -201,6 +234,7 @@ export function AuthProvider({
       leaveChallenge,
       clearNotice,
       signOut,
+      changePassword,
     ],
   );
 

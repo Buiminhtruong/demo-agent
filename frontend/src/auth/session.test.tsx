@@ -1,6 +1,13 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { ApiRequestError, login, logout, resendMfa, verifyMfa } from '../api/client';
+import {
+  ApiRequestError,
+  changePassword,
+  login,
+  logout,
+  resendMfa,
+  verifyMfa,
+} from '../api/client';
 import { createMemoryStorage } from './memory-storage';
 import { AuthProvider, useAuth } from './session';
 import type { Session } from './storage';
@@ -13,6 +20,7 @@ jest.mock('../api/client', () => {
     verifyMfa: jest.fn(),
     resendMfa: jest.fn(),
     logout: jest.fn(),
+    changePassword: jest.fn(),
   };
 });
 
@@ -20,6 +28,7 @@ const loginMock = login as jest.MockedFunction<typeof login>;
 const verifyMock = verifyMfa as jest.MockedFunction<typeof verifyMfa>;
 const resendMock = resendMfa as jest.MockedFunction<typeof resendMfa>;
 const logoutMock = logout as jest.MockedFunction<typeof logout>;
+const changeMock = changePassword as jest.MockedFunction<typeof changePassword>;
 
 const NOW = new Date('2026-12-18T01:00:00.000Z');
 
@@ -197,6 +206,84 @@ describe('AuthProvider', () => {
     expect(logoutMock).toHaveBeenCalledWith('session-token');
     expect(result.current.session).toBeNull();
     await expect(storage.loadSession()).resolves.toBeNull();
+  });
+
+  it('signOut with a notice keeps the message for the login screen', async () => {
+    const storage = createMemoryStorage();
+    await storage.saveSession(session);
+    logoutMock.mockResolvedValue(undefined);
+    const { result } = await setup(storage);
+    await waitFor(() => expect(result.current.session).not.toBeNull());
+
+    await act(async () => {
+      await result.current.signOut({ notice: 'errors.TEMP_PASSWORD_EXPIRED' });
+    });
+
+    expect(result.current.session).toBeNull();
+    expect(result.current.notice).toBe('errors.TEMP_PASSWORD_EXPIRED');
+  });
+
+  it('signOut localOnly forgets the session without calling the server', async () => {
+    const storage = createMemoryStorage();
+    await storage.saveSession(session);
+    const { result } = await setup(storage);
+    await waitFor(() => expect(result.current.session).not.toBeNull());
+
+    await act(async () => {
+      await result.current.signOut({ localOnly: true });
+    });
+
+    expect(logoutMock).not.toHaveBeenCalled();
+    expect(result.current.session).toBeNull();
+    await expect(storage.loadSession()).resolves.toBeNull();
+  });
+
+  it('changePassword sends both passwords with the session token and clears passwordChangeRequired', async () => {
+    const storage = createMemoryStorage();
+    await storage.saveSession({ ...session, passwordChangeRequired: true });
+    changeMock.mockResolvedValue(undefined);
+    const { result } = await setup(storage);
+    await waitFor(() => expect(result.current.session).not.toBeNull());
+
+    await act(async () => {
+      await result.current.changePassword('Temp#1234', 'NewPass#1');
+    });
+
+    expect(changeMock).toHaveBeenCalledWith('session-token', {
+      currentPassword: 'Temp#1234',
+      newPassword: 'NewPass#1',
+      device: expect.any(String),
+    });
+    expect(result.current.session).toEqual(session);
+    await expect(storage.loadSession()).resolves.toEqual(session);
+    expect(result.current.notice).toBe('auth.changePassword.success');
+  });
+
+  it('changePassword failure keeps the session as it was', async () => {
+    const storage = createMemoryStorage();
+    const required = { ...session, passwordChangeRequired: true };
+    await storage.saveSession(required);
+    changeMock.mockRejectedValue(new ApiRequestError('CURRENT_PASSWORD_INVALID', 'x', 400));
+    const { result } = await setup(storage);
+    await waitFor(() => expect(result.current.session).not.toBeNull());
+
+    await act(async () => {
+      await expect(result.current.changePassword('wrong', 'NewPass#1')).rejects.toMatchObject({
+        code: 'CURRENT_PASSWORD_INVALID',
+      });
+    });
+
+    expect(result.current.session).toEqual(required);
+    await expect(storage.loadSession()).resolves.toEqual(required);
+    expect(result.current.notice).toBeNull();
+  });
+
+  it('changePassword without a session throws', async () => {
+    const { result } = await setup();
+    await waitFor(() => expect(result.current.ready).toBe(true));
+
+    await expect(result.current.changePassword('a', 'NewPass#1')).rejects.toThrow('session');
+    expect(changeMock).not.toHaveBeenCalled();
   });
 
   it('useAuth outside the provider throws', async () => {
