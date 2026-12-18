@@ -28,7 +28,7 @@ services:
   # Fake mailbox for dev: the backend sends mail via SMTP localhost:1025; read it at http://localhost:8025.
   # Bound to 127.0.0.1 only. Real environments use Amazon SES SMTP, not Mailpit.
   mailpit:
-    image: axllent/mailpit
+    image: axllent/mailpit:v1.35.1
     ports:
       - '127.0.0.1:1025:1025'
       - '127.0.0.1:8025:8025'
