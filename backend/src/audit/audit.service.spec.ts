@@ -100,6 +100,56 @@ describe('AuditService.record details guard', () => {
     },
   );
 
+  it.each([
+    ['newPassword'],
+    ['current_password'],
+    ['accessToken'],
+    ['REFRESH_TOKEN'],
+    ['clientSecret'],
+    ['emailOtp'],
+    ['messageBody'],
+    ['postContent'],
+  ])('rejects a key ending with a forbidden suffix (%s)', async (key) => {
+    const { service, create } = setup();
+    await expect(
+      service.record({ action: 'setting_changed', details: { meta: { [key]: 'x' } } }),
+    ).rejects.toThrow(AuditDetailsError);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('allows every key the current callers use', async () => {
+    const { service, create } = setup();
+    const details = {
+      employeeCode: 'T-STAFF-01',
+      reason: 'unknown_user',
+      failedCount: 1,
+      revokedSessions: 1,
+      revokedDevices: 0,
+      attempts: 2,
+      resend: true,
+      resendCount: 1,
+      trustedDevice: true,
+      mfa: true,
+      expiresAt: '2026-12-31T00:00:00.000Z',
+      sent: false,
+      setting: 'staff_can_create_group',
+      oldValue: false,
+      newValue: true,
+      messageId: 'm-1',
+    };
+    await service.record({ action: 'setting_changed', details });
+    expect(create).toHaveBeenCalledWith({ data: expect.objectContaining({ details }) });
+  });
+
+  it.each([['tokenCount'], ['passwordChangeRequired'], ['bodyLength'], ['contentType']])(
+    'allows keys that only start with a forbidden word (%s)',
+    async (key) => {
+      const { service, create } = setup();
+      await service.record({ action: 'setting_changed', details: { [key]: 1 } });
+      expect(create).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it('rejects a forbidden key nested in an object', async () => {
     const { service } = setup();
     await expect(

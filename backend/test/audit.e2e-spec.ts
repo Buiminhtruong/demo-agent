@@ -59,8 +59,7 @@ describe('audit_logs and user lock columns (real database)', () => {
   });
 
   // The trigger lets an UPDATE through only when it changes nothing but actor_user_id /
-  // target_user_id to NULL (needed for the FK ON DELETE SET NULL). It cannot tell that FK action
-  // from a manual `SET actor_user_id = NULL`, so such a manual update is accepted too.
+  // target_user_id to NULL AND the referenced user no longer exists (the FK ON DELETE SET NULL).
   it('changing actor_user_id to a different user is rejected by the trigger', async () => {
     const a = await prisma.user.create({
       data: { employeeCode: 'AUD-ACT-A', name: 'a', role: 'staff', facilityId },
@@ -76,16 +75,57 @@ describe('audit_logs and user lock columns (real database)', () => {
     expect(after.actorUserId).toBe(a.id);
   });
 
-  it('a manual UPDATE setting actor_user_id to NULL succeeds (indistinguishable from FK SET NULL)', async () => {
+  it('a manual UPDATE setting actor_user_id or target_user_id to NULL is rejected while the user exists', async () => {
     const a = await prisma.user.create({
       data: { employeeCode: 'AUD-NUL-A', name: 'a', role: 'staff', facilityId },
     });
-    const row = await prisma.auditLog.create({ data: { action: 'logout', actorUserId: a.id } });
-    const count =
-      await prisma.$executeRaw`UPDATE audit_logs SET actor_user_id = NULL WHERE id = ${row.id}::uuid`;
-    expect(count).toBe(1);
+    const row = await prisma.auditLog.create({
+      data: { action: 'logout', actorUserId: a.id, targetUserId: a.id },
+    });
+    await expect(
+      prisma.$executeRaw`UPDATE audit_logs SET actor_user_id = NULL WHERE id = ${row.id}::uuid`,
+    ).rejects.toThrow(/append-only/);
+    await expect(
+      prisma.$executeRaw`UPDATE audit_logs SET target_user_id = NULL WHERE id = ${row.id}::uuid`,
+    ).rejects.toThrow(/append-only/);
+    await expect(
+      prisma.auditLog.update({
+        where: { id: row.id },
+        data: { actorUserId: null, targetUserId: null },
+      }),
+    ).rejects.toThrow(/append-only/);
     const after = await prisma.auditLog.findUniqueOrThrow({ where: { id: row.id } });
-    expect(after).toMatchObject({ action: 'logout', actorUserId: null });
+    expect(after).toMatchObject({ actorUserId: a.id, targetUserId: a.id });
+  });
+
+  it('deleting the actor keeps the row and leaves a different, existing target untouched', async () => {
+    const actor = await prisma.user.create({
+      data: { employeeCode: 'AUD-DEL-ACT', name: 'a', role: 'staff', facilityId },
+    });
+    const target = await prisma.user.create({
+      data: { employeeCode: 'AUD-DEL-TGT', name: 't', role: 'staff', facilityId },
+    });
+    const row = await prisma.auditLog.create({
+      data: { action: 'role_changed', actorUserId: actor.id, targetUserId: target.id },
+    });
+    await prisma.user.delete({ where: { id: actor.id } });
+    const after = await prisma.auditLog.findUniqueOrThrow({ where: { id: row.id } });
+    expect(after).toMatchObject({ actorUserId: null, targetUserId: target.id });
+  });
+
+  it('deleting several referenced users in one statement keeps their audit rows', async () => {
+    const a = await prisma.user.create({
+      data: { employeeCode: 'AUD-BULK-A', name: 'a', role: 'staff', facilityId },
+    });
+    const b = await prisma.user.create({
+      data: { employeeCode: 'AUD-BULK-B', name: 'b', role: 'staff', facilityId },
+    });
+    const row = await prisma.auditLog.create({
+      data: { action: 'force_logout', actorUserId: a.id, targetUserId: b.id },
+    });
+    await prisma.user.deleteMany({ where: { id: { in: [a.id, b.id] } } });
+    const after = await prisma.auditLog.findUniqueOrThrow({ where: { id: row.id } });
+    expect(after).toMatchObject({ actorUserId: null, targetUserId: null });
   });
 
   it('deleting a user keeps their audit rows (actor/target become null)', async () => {

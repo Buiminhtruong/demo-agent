@@ -18,8 +18,8 @@ export interface AuditEntry {
 }
 
 /**
- * Keys that must never appear in `details`, at any depth, compared case-insensitively.
- * The match is on the whole key: `employeeCode` or `messageId` are fine, `code` or `message` are not.
+ * Keys that must never appear in `details`, at any depth, compared case-insensitively on the
+ * whole key: `code` or `message` are rejected. See also FORBIDDEN_DETAIL_KEY_SUFFIXES.
  */
 export const FORBIDDEN_DETAIL_KEYS = [
   'content',
@@ -33,10 +33,29 @@ export const FORBIDDEN_DETAIL_KEYS = [
   'otp',
 ] as const;
 
+/**
+ * Keys ending with one of these (case-insensitive) are rejected too, e.g. `newPassword`,
+ * `accessToken`, `messageBody`. `code`, `text` and `message` are not suffixes on purpose:
+ * `employeeCode` and `messageId` are harmless.
+ */
+export const FORBIDDEN_DETAIL_KEY_SUFFIXES = [
+  'password',
+  'token',
+  'secret',
+  'otp',
+  'body',
+  'content',
+] as const;
+
 /** Upper bound of `details` as UTF-8 JSON. */
 export const MAX_AUDIT_DETAILS_BYTES = 4096;
 
 const FORBIDDEN = new Set<string>(FORBIDDEN_DETAIL_KEYS);
+
+function isForbiddenKey(key: string): boolean {
+  const lower = key.toLowerCase();
+  return FORBIDDEN.has(lower) || FORBIDDEN_DETAIL_KEY_SUFFIXES.some((s) => lower.endsWith(s));
+}
 
 /** A caller passed details the audit log must not store: a programming error, never swallowed. */
 export class AuditDetailsError extends Error {
@@ -66,7 +85,7 @@ function findForbiddenKey(value: unknown, path: string): void {
   if (value === null || typeof value !== 'object') return;
   for (const [key, child] of Object.entries(value)) {
     const childPath = `${path}.${key}`;
-    if (FORBIDDEN.has(key.toLowerCase())) {
+    if (isForbiddenKey(key)) {
       throw new AuditDetailsError(`Audit details must not contain the key ${childPath}`);
     }
     findForbiddenKey(child, childPath);
