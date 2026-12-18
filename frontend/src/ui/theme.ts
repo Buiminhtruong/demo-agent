@@ -10,6 +10,8 @@ export const colors = {
   success: '#067647',
   background: '#FFFFFF',
   pageBackground: '#F2F4F7',
+  /** Light blue box behind help text (S-03 "no email" hint). */
+  infoBackground: '#EEF4FD',
   onPrimary: '#FFFFFF',
 } as const;
 

@@ -172,7 +172,11 @@
       "confirmPassword": "Nhập lại mật khẩu mới",
       "submit": "Đổi mật khẩu",
       "mismatch": "Mật khẩu mới không khớp.",
-      "success": "Đã đổi mật khẩu."
+      "success": "Đã đổi mật khẩu.",
+      "requiredNotice": "Bạn đã đăng nhập bằng mật khẩu tạm. Hãy đặt mật khẩu mới để tiếp tục."
+    },
+    "password": {
+      "policyHint": "Ít nhất 8 ký tự, gồm 3 trong 4 loại: chữ thường, chữ hoa, chữ số, ký hiệu."
     }
   },
   "chat": {

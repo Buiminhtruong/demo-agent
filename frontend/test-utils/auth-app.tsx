@@ -4,6 +4,7 @@ import ChangePasswordScreen from '../app/change-password';
 import ForgotPasswordScreen from '../app/forgot-password';
 import HomeScreen from '../app/index';
 import LoginScreen from '../app/login';
+import ResetPasswordScreen from '../app/reset-password';
 import VerifyScreen from '../app/verify';
 import type { Session } from '../src/auth/storage';
 
@@ -15,6 +16,7 @@ export const appRoutes = {
   verify: VerifyScreen,
   'forgot-password': ForgotPasswordScreen,
   'change-password': ChangePasswordScreen,
+  'reset-password': ResetPasswordScreen,
 };
 
 export const staffSession: Session = {
