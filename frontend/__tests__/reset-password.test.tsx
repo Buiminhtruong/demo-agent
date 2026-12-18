@@ -42,6 +42,7 @@ const T = {
   invalidLink:
     'このリンクは無効か、有効期限が切れています。もう一度パスワード再設定をお申し込みください。',
   success: 'パスワードを変更しました。',
+  openLinkAgain: 'メールに記載されたリンクをもう一度開いてください。',
   backToLogin: 'ログイン画面に戻る',
   newRequired: '新しいパスワードを入力してください',
   confirmRequired: '新しいパスワード（確認）を入力してください',
@@ -114,10 +115,11 @@ describe('reset-password screen (link of the reset email)', () => {
     expect(screen).toHavePathname('/reset-password');
   });
 
-  it('no token in the link → invalid-link message and links, no form', async () => {
+  it('no token in the link (e.g. page reloaded) → open-the-link-again message and links, no form', async () => {
     await openReset('/reset-password');
 
-    expect(screen.getByText(T.invalidLink)).toBeTruthy();
+    expect(screen.getByText(T.openLinkAgain)).toBeTruthy();
+    expect(screen.queryByText(T.invalidLink)).toBeNull();
     expect(screen.queryByLabelText(T.newPassword)).toBeNull();
     expect(screen.getByRole('link', { name: T.title })).toBeTruthy();
 
@@ -149,6 +151,19 @@ describe('reset-password screen (link of the reset email)', () => {
 
     await fill('Pass#12', 'Pass#12');
 
+    expect(screen.getByText(T.tooWeak)).toBeTruthy();
+    expect(confirmMock).not.toHaveBeenCalled();
+  });
+
+  it('a pasted 129-character password is not cut: too-weak message, no API call', async () => {
+    await openReset();
+    const long = `Aa1#${'x'.repeat(125)}`;
+
+    await fill(long, long);
+
+    expect(screen.getByLabelText(T.newPassword).props.value).toBe(long);
+    expect(screen.getByLabelText(T.newPassword).props.maxLength).toBeUndefined();
+    expect(screen.getByLabelText(T.confirmPassword).props.maxLength).toBeUndefined();
     expect(screen.getByText(T.tooWeak)).toBeTruthy();
     expect(confirmMock).not.toHaveBeenCalled();
   });
@@ -212,6 +227,7 @@ describe('reset-password screen (link of the reset email)', () => {
     expect(await screen.findByText(T.invalidLink)).toBeTruthy();
     expect(screen.queryByLabelText(T.newPassword)).toBeNull();
     expect(screen).toHaveSearchParams({});
+    expect(screen.queryByText(T.openLinkAgain)).toBeNull();
     await fireEvent.press(screen.getByRole('link', { name: T.title }));
     await waitFor(() => expect(screen).toHavePathname('/forgot-password'));
   });

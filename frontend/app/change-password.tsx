@@ -1,4 +1,4 @@
-import { ERROR_CODES, PASSWORD_MAX_LENGTH } from '@shisetsu/shared';
+import { ERROR_CODES } from '@shisetsu/shared';
 import { Redirect, router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, View, type TextInputInstance } from 'react-native';
@@ -129,12 +129,13 @@ export default function ChangePasswordScreen() {
         value={newPassword}
         onChangeText={onChange('newPassword', setNewPassword)}
         error={fieldErrors.newPassword}
+        // No maxLength on the new fields: a cut paste would save a shorter password than typed;
+        // checkNewPassword rejects anything over the limit instead.
         secureTextEntry
         autoCapitalize="none"
         autoCorrect={false}
         autoComplete="new-password"
         textContentType="newPassword"
-        maxLength={PASSWORD_MAX_LENGTH}
         returnKeyType="next"
         onSubmitEditing={() => confirmRef.current?.focus()}
       />
@@ -149,7 +150,6 @@ export default function ChangePasswordScreen() {
         autoCorrect={false}
         autoComplete="new-password"
         textContentType="newPassword"
-        maxLength={PASSWORD_MAX_LENGTH}
         returnKeyType="go"
         onSubmitEditing={() => void submit()}
       />

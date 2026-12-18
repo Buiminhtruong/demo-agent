@@ -163,7 +163,8 @@
       "submit": "Gửi email đặt lại",
       "noEmailHint": "Nếu chưa đăng ký email, hãy nhờ trưởng cơ sở đặt lại.",
       "backToLogin": "Về màn hình đăng nhập",
-      "sent": "Đã gửi email đặt lại. Vui lòng kiểm tra email."
+      "sent": "Đã gửi email đặt lại. Vui lòng kiểm tra email.",
+      "openLinkAgain": "Hãy mở lại link trong email."
     },
     "changePassword": {
       "title": "Đổi mật khẩu",

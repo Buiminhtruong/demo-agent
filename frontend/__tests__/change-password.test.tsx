@@ -194,6 +194,19 @@ describe('forced password change screen', () => {
     expect(changeMock).not.toHaveBeenCalled();
   });
 
+  it('a pasted 129-character new password is not cut: too-weak message, no API call', async () => {
+    await openForcedChange();
+    const long = `Aa1#${'x'.repeat(125)}`;
+
+    await fill(TEMP, long, long);
+
+    expect(screen.getByLabelText(T.newPassword).props.value).toBe(long);
+    expect(screen.getByLabelText(T.newPassword).props.maxLength).toBeUndefined();
+    expect(screen.getByLabelText(T.confirmPassword).props.maxLength).toBeUndefined();
+    expect(screen.getByText(T.tooWeak)).toBeTruthy();
+    expect(changeMock).not.toHaveBeenCalled();
+  });
+
   it('PASSWORD_TOO_WEAK from the server → too-weak message, stays', async () => {
     changeMock.mockRejectedValue(new ApiRequestError('PASSWORD_TOO_WEAK', 'x', 400));
     await openForcedChange();

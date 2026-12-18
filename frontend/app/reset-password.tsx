@@ -1,4 +1,4 @@
-import { ERROR_CODES, PASSWORD_MAX_LENGTH } from '@shisetsu/shared';
+import { ERROR_CODES } from '@shisetsu/shared';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View, type TextInputInstance } from 'react-native';
@@ -15,7 +15,8 @@ import { FormMessage } from '../src/ui/form-message';
 import { TextField } from '../src/ui/text-field';
 import { colors, fontSize, spacing } from '../src/ui/theme';
 
-type Step = 'form' | 'invalid' | 'done';
+/** `noToken`: opened without a token (e.g. reloaded); `invalid`: the server refused it. */
+type Step = 'form' | 'noToken' | 'invalid' | 'done';
 
 /** First value of a query parameter (a repeated `?token=` gives an array). */
 function firstParam(value: string | string[] | undefined): string {
@@ -32,7 +33,7 @@ export default function ResetPasswordScreen() {
   const { session, signOut } = useAuth();
   // Read once into state: the URL drops the token right after, the screen keeps it.
   const [token] = useState(() => firstParam(params.token));
-  const [step, setStep] = useState<Step>(token ? 'form' : 'invalid');
+  const [step, setStep] = useState<Step>(token ? 'form' : 'noToken');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [fieldErrors, setFieldErrors] = useState<PasswordFieldErrors>({});
@@ -86,11 +87,15 @@ export default function ResetPasswordScreen() {
     </Text>
   );
 
-  if (step === 'invalid') {
+  if (step === 'invalid' || step === 'noToken') {
     return (
       <AuthLayout>
         {title}
-        <FormMessage text={t('errors.RESET_TOKEN_INVALID')} />
+        <FormMessage
+          text={t(
+            step === 'invalid' ? 'errors.RESET_TOKEN_INVALID' : 'auth.resetPassword.openLinkAgain',
+          )}
+        />
         <LinkButton
           title={t('auth.resetPassword.title')}
           onPress={() => router.replace('/forgot-password')}
@@ -122,12 +127,13 @@ export default function ResetPasswordScreen() {
           setMessageKey(null);
         }}
         error={fieldErrors.newPassword}
+        // No maxLength on the new fields: a cut paste would save a shorter password than typed;
+        // checkNewPassword rejects anything over the limit instead.
         secureTextEntry
         autoCapitalize="none"
         autoCorrect={false}
         autoComplete="new-password"
         textContentType="newPassword"
-        maxLength={PASSWORD_MAX_LENGTH}
         returnKeyType="next"
         onSubmitEditing={() => confirmRef.current?.focus()}
       />
@@ -146,7 +152,6 @@ export default function ResetPasswordScreen() {
         autoCorrect={false}
         autoComplete="new-password"
         textContentType="newPassword"
-        maxLength={PASSWORD_MAX_LENGTH}
         returnKeyType="go"
         onSubmitEditing={() => void submit()}
       />
