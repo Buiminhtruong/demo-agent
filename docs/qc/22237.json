@@ -1,0 +1,34 @@
+{
+  "ticket": 22237,
+  "title": "Nhật ký kiểm toán",
+  "url": "http://redmine-ureru.jv-it.com.vn/issues/22237",
+  "parent": { "ticket": 22222, "title": "P1 Nền tảng" },
+  "manual": false,
+  "later": { "ticket": 22281, "title": "Màn nhật ký kiểm toán (A-08)", "screen": "A-08 Nhật ký kiểm toán" },
+  "criteria": [
+    {
+      "id": "AC-1",
+      "text": "Khóa tài khoản, đổi quyền, xóa bài/nhóm, đăng ký CSV, đăng nhập sai đều có dòng nhật ký.",
+      "auto": [
+        "Đăng nhập sai và khóa tài khoản ghi nhật ký kèm người, IP, thiết bị",
+        "Đổi công tắc cho phép nhân viên tạo nhóm ghi nhật ký",
+        "Danh sách thao tác có sẵn mã cho đổi quyền, xóa bài/nhóm, đăng ký CSV, đổi thời hạn lưu trữ — các ticket làm chức năng đó dùng lại"
+      ]
+    },
+    {
+      "id": "AC-2",
+      "text": "Không ai sửa hay xóa được nhật ký, kể cả quản trị trụ sở.",
+      "auto": [
+        "Database từ chối sửa dòng nhật ký",
+        "Database từ chối xóa dòng chưa đủ 5 năm và từ chối xóa sạch bảng",
+        "Không có API nào sửa hay xóa nhật ký"
+      ]
+    },
+    {
+      "id": "AC-3",
+      "text": "Nhật ký không chứa nội dung tin nhắn.",
+      "auto": ["Ghi nhật ký kèm nội dung tin, mật khẩu, mã hay token thì bị từ chối"]
+    }
+  ],
+  "cases": []
+}
