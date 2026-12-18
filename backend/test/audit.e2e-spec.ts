@@ -1,11 +1,22 @@
 import { PrismaClient } from '@prisma/client';
+import { AUDIT_RETENTION_YEARS } from '@shisetsu/shared';
+import { deleteAuditLogsForTest } from './audit-maintenance';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** `years` calendar years before now, shifted by `extraDays` (positive = further in the past). */
+function yearsAgo(years: number, extraDays = 0): Date {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() - years);
+  return new Date(d.getTime() - extraDays * DAY_MS);
+}
 
 describe('audit_logs and user lock columns (real database)', () => {
   const prisma = new PrismaClient({ datasourceUrl: process.env.DATABASE_URL });
   let facilityId: string;
 
   beforeAll(async () => {
-    await prisma.auditLog.deleteMany();
+    await deleteAuditLogsForTest(prisma);
     await prisma.userSession.deleteMany();
     await prisma.user.deleteMany();
     await prisma.facility.deleteMany();
@@ -70,7 +81,8 @@ describe('audit_logs and user lock columns (real database)', () => {
       data: { employeeCode: 'AUD-NUL-A', name: 'a', role: 'staff', facilityId },
     });
     const row = await prisma.auditLog.create({ data: { action: 'logout', actorUserId: a.id } });
-    const count = await prisma.$executeRaw`UPDATE audit_logs SET actor_user_id = NULL WHERE id = ${row.id}::uuid`;
+    const count =
+      await prisma.$executeRaw`UPDATE audit_logs SET actor_user_id = NULL WHERE id = ${row.id}::uuid`;
     expect(count).toBe(1);
     const after = await prisma.auditLog.findUniqueOrThrow({ where: { id: row.id } });
     expect(after).toMatchObject({ action: 'logout', actorUserId: null });
@@ -86,6 +98,102 @@ describe('audit_logs and user lock columns (real database)', () => {
     await prisma.user.delete({ where: { id: user.id } });
     const after = await prisma.auditLog.findUnique({ where: { id: row.id } });
     expect(after).toMatchObject({ action: 'force_logout', actorUserId: null, targetUserId: null });
+  });
+
+  describe('DELETE and TRUNCATE guard (retention)', () => {
+    const exists = async (id: string) =>
+      (await prisma.auditLog.findUnique({ where: { id } })) !== null;
+
+    it('DELETE of a new row is rejected and the row stays', async () => {
+      const row = await prisma.auditLog.create({ data: { action: 'logout' } });
+      await expect(prisma.auditLog.delete({ where: { id: row.id } })).rejects.toThrow(
+        /younger than 5 years/,
+      );
+      await expect(
+        prisma.$executeRaw`DELETE FROM audit_logs WHERE id = ${row.id}::uuid`,
+      ).rejects.toThrow(/younger than 5 years/);
+      expect(await exists(row.id)).toBe(true);
+    });
+
+    it('DELETE of a row just under the retention period is rejected', async () => {
+      const row = await prisma.auditLog.create({
+        data: { action: 'logout', occurredAt: yearsAgo(AUDIT_RETENTION_YEARS, -1) },
+      });
+      await expect(
+        prisma.$executeRaw`DELETE FROM audit_logs WHERE id = ${row.id}::uuid`,
+      ).rejects.toThrow(/younger than 5 years/);
+      expect(await exists(row.id)).toBe(true);
+    });
+
+    it('DELETE of a row older than the retention period succeeds (retention job)', async () => {
+      const row = await prisma.auditLog.create({
+        data: { action: 'logout', occurredAt: yearsAgo(AUDIT_RETENTION_YEARS, 1) },
+      });
+      const count = await prisma.$executeRaw`DELETE FROM audit_logs WHERE id = ${row.id}::uuid`;
+      expect(count).toBe(1);
+      expect(await exists(row.id)).toBe(false);
+    });
+
+    it('a bulk DELETE that touches one young row fails as a whole (old rows stay too)', async () => {
+      const old = await prisma.auditLog.create({
+        data: { action: 'csv_imported', occurredAt: yearsAgo(AUDIT_RETENTION_YEARS, 30) },
+      });
+      const young = await prisma.auditLog.create({ data: { action: 'csv_imported' } });
+      await expect(
+        prisma.auditLog.deleteMany({ where: { action: 'csv_imported' } }),
+      ).rejects.toThrow(/younger than 5 years/);
+      expect(await exists(old.id)).toBe(true);
+      expect(await exists(young.id)).toBe(true);
+    });
+
+    it('TRUNCATE is rejected and rows stay', async () => {
+      const row = await prisma.auditLog.create({ data: { action: 'logout' } });
+      await expect(prisma.$executeRawUnsafe('TRUNCATE audit_logs')).rejects.toThrow(
+        /TRUNCATE is not allowed/,
+      );
+      expect(await exists(row.id)).toBe(true);
+    });
+
+    it('SET LOCAL outside a transaction does not open the bypass', async () => {
+      const row = await prisma.auditLog.create({ data: { action: 'logout' } });
+      await prisma.$executeRawUnsafe(`SET LOCAL app.audit_maintenance = 'on'`);
+      await expect(prisma.auditLog.delete({ where: { id: row.id } })).rejects.toThrow(
+        /younger than 5 years/,
+      );
+      expect(await exists(row.id)).toBe(true);
+    });
+
+    it('any value other than "on" does not open the bypass', async () => {
+      const row = await prisma.auditLog.create({ data: { action: 'logout' } });
+      await expect(
+        prisma.$transaction(async (tx) => {
+          await tx.$executeRawUnsafe(`SET LOCAL app.audit_maintenance = 'true'`);
+          await tx.auditLog.delete({ where: { id: row.id } });
+        }),
+      ).rejects.toThrow(/younger than 5 years/);
+      expect(await exists(row.id)).toBe(true);
+    });
+
+    it('the test-only maintenance bypass deletes young rows inside its transaction', async () => {
+      const row = await prisma.auditLog.create({ data: { action: 'logout', ip: '203.0.113.77' } });
+      expect(await deleteAuditLogsForTest(prisma, { id: row.id })).toBe(1);
+      expect(await exists(row.id)).toBe(false);
+      // The setting ends with the transaction: a later plain DELETE is rejected again.
+      const next = await prisma.auditLog.create({ data: { action: 'logout' } });
+      await expect(prisma.auditLog.delete({ where: { id: next.id } })).rejects.toThrow(
+        /younger than 5 years/,
+      );
+    });
+
+    it('the maintenance bypass does not allow UPDATE', async () => {
+      const row = await prisma.auditLog.create({ data: { action: 'logout' } });
+      await expect(
+        prisma.$transaction(async (tx) => {
+          await tx.$executeRawUnsafe(`SET LOCAL app.audit_maintenance = 'on'`);
+          await tx.auditLog.update({ where: { id: row.id }, data: { action: 'login_succeeded' } });
+        }),
+      ).rejects.toThrow(/append-only/);
+    });
   });
 
   it('new user columns default correctly', async () => {

@@ -16,6 +16,7 @@ import { UsersService } from '../src/users/users.service';
 import { APP_CONFIG, AppConfig } from '../src/common/config/app-config';
 import { tokyoToday } from '../src/common/time/tokyo-date';
 import { MAIL_SENDER, type MailMessage, type MailSender } from '../src/mail/mail-sender';
+import { deleteAuditLogsForTest } from './audit-maintenance';
 
 /** The only right password of each employee code, known to this test file only. */
 const passwordOf = (code: string) => `Right-${code.toUpperCase()}-pw`;
@@ -171,9 +172,9 @@ describe('Login, sessions and force logout over HTTP (real test database)', () =
     await prisma.userSession.deleteMany({ where: { userId: { in: ids } } });
     await prisma.loginChallenge.deleteMany({ where: { userId: { in: ids } } });
     await prisma.trustedDevice.deleteMany({ where: { userId: { in: ids } } });
-    // DELETE is allowed on audit_logs (only UPDATE is blocked).
-    await prisma.auditLog.deleteMany({
-      where: { OR: [{ targetUserId: { in: ids } }, { actorUserId: { in: ids } }] },
+    // The database rejects deleting young audit rows: tests clean up through the maintenance bypass.
+    await deleteAuditLogsForTest(prisma, {
+      OR: [{ targetUserId: { in: ids } }, { actorUserId: { in: ids } }],
     });
     await prisma.appSetting.deleteMany({ where: { key: { in: SETTING_KEYS_USED } } });
     verifier.calls = [];

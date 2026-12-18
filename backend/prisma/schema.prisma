@@ -192,7 +192,8 @@ model PasswordResetToken {
   @@map("password_reset_tokens")
 }
 
-/// Append-only audit trail (a trigger in the migration rejects UPDATE).
+/// Append-only audit trail. Migration triggers reject UPDATE, DELETE of rows younger than 5 years
+/// and TRUNCATE (see migration audit_logs_retention_guard; its maintenance bypass is for tests only).
 /// facility_id has no FK on purpose: the log must outlive facility changes.
 model AuditLog {
   id           String   @id @default(uuid()) @db.Uuid
