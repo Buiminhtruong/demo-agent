@@ -230,6 +230,8 @@ export class PasswordService {
         where: { id: user.id },
         data: { passwordChangeRequired: false, tempPasswordExpiresAt: null },
       });
+      // A reset link sent earlier must not set the password again after this change.
+      await tx.passwordResetToken.deleteMany({ where: { userId: user.id } });
       const revokedSessions = await this.sessions.revokeOthersForUser(
         user.id,
         sessionToken,
@@ -295,6 +297,8 @@ export class PasswordService {
         },
       });
       if (count !== 1) return false;
+      // A reset link sent earlier must not replace the temporary password.
+      await tx.passwordResetToken.deleteMany({ where: { userId: target.id } });
       const revokedSessions = await this.sessions.revokeAllForUser(target.id, tx, now);
       await this.audit.record(
         {

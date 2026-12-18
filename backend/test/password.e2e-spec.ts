@@ -141,6 +141,19 @@ describe('Password reset, change and temporary passwords over HTTP (real test da
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
     return token;
   };
+  /** Stores a valid reset link for `code` directly (works for users without email too). */
+  const plantResetLink = async (code: string) => {
+    const token = `planted-${code}-${Date.now()}`;
+    const now = Date.now();
+    await prisma.passwordResetToken.create({
+      data: {
+        userId: (await userOf(code)).id,
+        tokenHash: hashToken(token),
+        expiresAt: new Date(now + 30 * 60_000),
+      },
+    });
+    return token;
+  };
   const issueTemp = (token: string, userId: string) =>
     post(`/users/${userId}/temporary-password`, token);
   const change = (token: string, body: Record<string, unknown>) =>
@@ -470,6 +483,15 @@ describe('Password reset, change and temporary passwords over HTTP (real test da
       expect(JSON.stringify(rows)).not.toContain(res.body.temporaryPassword);
     });
 
+    it('an earlier reset link stops working once a temporary password is issued', async () => {
+      const link = await plantResetLink('S-00231');
+      const fac = await tokenOf('T-FAC-01');
+      expect((await issueTemp(fac, await idOf('S-00231'))).status).toBe(200);
+      const res = await confirm(link, 'Another-Pass-77');
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('RESET_TOKEN_INVALID');
+    });
+
     it('facility manager → staff of another facility → 404', async () => {
       const fac = await tokenOf('T-FAC-01');
       const res = await issueTemp(fac, await idOf('S-00012'));
@@ -627,6 +649,20 @@ describe('Password reset, change and temporary passwords over HTTP (real test da
       const rows = await auditFor('S-00014', 'password_changed');
       expect(rows.map((r) => r.details)).toEqual([{ revokedSessions: 1 }]);
       expect(rows[0]).toMatchObject({ device: 'Pixel 9' });
+    });
+
+    it('an earlier reset link stops working after the password is changed', async () => {
+      const link = await plantResetLink('S-00014');
+      const token = await tokenOf('S-00014');
+      const res = await change(token, {
+        currentPassword: initialPasswordOf('S-00014'),
+        newPassword: NEW_PASSWORD,
+      });
+      expect(res.status).toBe(204);
+      const reuse = await confirm(link, 'Another-Pass-77');
+      expect(reuse.status).toBe(400);
+      expect(reuse.body.code).toBe('RESET_TOKEN_INVALID');
+      expect((await login('S-00014', NEW_PASSWORD)).status).toBe(200);
     });
 
     it('wrong current password → 400 CURRENT_PASSWORD_INVALID and counted', async () => {
