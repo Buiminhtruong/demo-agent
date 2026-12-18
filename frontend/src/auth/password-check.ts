@@ -1,4 +1,4 @@
-import { newPasswordSchema } from '@shisetsu/shared';
+import { checkPasswordRules, newPasswordSchema } from '@shisetsu/shared';
 import { t } from '../i18n';
 
 export interface PasswordFields {
@@ -40,4 +40,26 @@ export function checkNewPassword(fields: PasswordFields): PasswordFieldErrors {
     return { newPassword: t('errors.PASSWORD_SAME_AS_CURRENT') };
   }
   return {};
+}
+
+export interface NewPasswordFormState {
+  /** The new password meets every policy rule. */
+  rulesOk: boolean;
+  /** Confirmation typed and equal: show the green match line. */
+  matches: boolean;
+  /** Confirmation typed and different: show the mismatch error. */
+  mismatch: boolean;
+  /** Rules met and confirmed: the submit button is enabled. */
+  valid: boolean;
+}
+
+/** Live state of the two new-password fields while typing (button, match line). */
+export function newPasswordFormState(
+  newPassword: string,
+  confirmPassword: string,
+): NewPasswordFormState {
+  const rulesOk = checkPasswordRules(newPassword).ok;
+  const typed = confirmPassword !== '';
+  const matches = typed && confirmPassword === newPassword;
+  return { rulesOk, matches, mismatch: typed && !matches, valid: rulesOk && matches };
 }

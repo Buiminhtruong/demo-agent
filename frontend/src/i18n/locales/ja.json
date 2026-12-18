@@ -174,10 +174,34 @@
       "submit": "変更する",
       "mismatch": "新しいパスワードが一致しません。",
       "success": "パスワードを変更しました。",
-      "requiredNotice": "仮パスワードでログインしました。続けるには新しいパスワードを設定してください。"
+      "requiredNotice": "管理者が発行した{bold}でログインしています。続けて利用するには新しいパスワードを設定してください。",
+      "requiredNoticeBold": "仮パスワード",
+      "temporaryPassword": "仮パスワード",
+      "submitAndContinue": "パスワードを変更して続ける",
+      "lockWarning": "現在のパスワードを誤って入力すると、ログイン失敗として数えられます。規定回数を超えるとアカウントがロックされます。",
+      "temporaryInvalid": "仮パスワードが正しくありません。",
+      "lockWarningTemporary": "仮パスワードを誤って入力すると、ログイン失敗として数えられます。規定回数を超えるとアカウントがロックされます。"
+    },
+    "setNewPassword": {
+      "title": "新しいパスワードの設定",
+      "description": "アカウントの新しいパスワードを入力してください。設定後、すべての端末でログアウトされます。",
+      "submit": "パスワードを設定",
+      "success": "パスワードを再設定しました。ログインしてください。",
+      "invalidTitle": "リンクが無効です",
+      "invalidText": "リンクの有効期限（{minutes}分）が切れたか、すでに使用されたか、アカウントが利用できません。",
+      "resendLink": "リンクを再送信"
     },
     "password": {
-      "policyHint": "8文字以上で、英小文字・英大文字・数字・記号のうち3種類以上を含めてください。"
+      "show": "表示",
+      "hide": "隠す",
+      "ruleLength": "{min}〜{max}文字",
+      "ruleKinds": "英小文字・英大文字・数字・記号のうち{min}種類以上（現在 {count} 種類）",
+      "kindLower": "英小文字",
+      "kindUpper": "英大文字",
+      "kindDigit": "数字",
+      "kindSymbol": "記号",
+      "match": "✓ 一致",
+      "rejectedByServer": "このパスワードは使用できません。推測されやすいものや以前使ったものではない、別のパスワードを入力してください。"
     }
   },
   "chat": {

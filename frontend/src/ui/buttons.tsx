@@ -37,10 +37,18 @@ export function PrimaryButton({ title, onPress, disabled = false, loading = fals
 export interface LinkButtonProps extends Omit<ButtonProps, 'loading'> {
   /** 'link' for navigation (default), 'button' for an action such as logout. */
   role?: 'link' | 'button';
+  /** 'danger' draws the text red (e.g. logout). */
+  tone?: 'default' | 'danger';
 }
 
 /** Text-styled button (centred). */
-export function LinkButton({ title, onPress, disabled = false, role = 'link' }: LinkButtonProps) {
+export function LinkButton({
+  title,
+  onPress,
+  disabled = false,
+  role = 'link',
+  tone = 'default',
+}: LinkButtonProps) {
   return (
     <Pressable
       accessibilityRole={role}
@@ -51,7 +59,15 @@ export function LinkButton({ title, onPress, disabled = false, role = 'link' }: 
       hitSlop={8}
       style={styles.link}
     >
-      <Text style={[styles.linkText, disabled ? styles.linkDisabled : null]}>{title}</Text>
+      <Text
+        style={[
+          styles.linkText,
+          tone === 'danger' ? styles.linkDanger : null,
+          disabled ? styles.linkDisabled : null,
+        ]}
+      >
+        {title}
+      </Text>
     </Pressable>
   );
 }
@@ -70,5 +86,6 @@ const styles = StyleSheet.create({
   primaryText: { color: colors.onPrimary, fontSize: fontSize.input, fontWeight: 'bold' },
   link: { alignSelf: 'center', paddingVertical: spacing.sm },
   linkText: { color: colors.primary, fontSize: fontSize.body },
+  linkDanger: { color: colors.error },
   linkDisabled: { color: colors.textMuted },
 });

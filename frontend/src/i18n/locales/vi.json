@@ -174,10 +174,34 @@
       "submit": "Đổi mật khẩu",
       "mismatch": "Mật khẩu mới không khớp.",
       "success": "Đã đổi mật khẩu.",
-      "requiredNotice": "Bạn đã đăng nhập bằng mật khẩu tạm. Hãy đặt mật khẩu mới để tiếp tục."
+      "requiredNotice": "Bạn đang dùng {bold} do quản trị viên cấp. Hãy đặt mật khẩu mới để tiếp tục sử dụng.",
+      "requiredNoticeBold": "mật khẩu tạm",
+      "temporaryPassword": "Mật khẩu tạm",
+      "submitAndContinue": "Đổi mật khẩu và tiếp tục",
+      "lockWarning": "Nhập sai mật khẩu hiện tại được tính như đăng nhập sai. Sai quá số lần quy định, tài khoản sẽ bị khóa.",
+      "temporaryInvalid": "Mật khẩu tạm không đúng.",
+      "lockWarningTemporary": "Nhập sai mật khẩu tạm được tính như đăng nhập sai. Sai quá số lần quy định, tài khoản sẽ bị khóa."
+    },
+    "setNewPassword": {
+      "title": "Đặt mật khẩu mới",
+      "description": "Nhập mật khẩu mới cho tài khoản của bạn. Sau khi đặt, bạn sẽ được đăng xuất khỏi mọi thiết bị.",
+      "submit": "Đặt mật khẩu",
+      "success": "Đã đặt lại mật khẩu. Vui lòng đăng nhập",
+      "invalidTitle": "Link không còn hiệu lực",
+      "invalidText": "Link đã hết hạn ({minutes} phút), đã được dùng, hoặc tài khoản không còn hoạt động.",
+      "resendLink": "Gửi lại link"
     },
     "password": {
-      "policyHint": "Ít nhất 8 ký tự, gồm 3 trong 4 loại: chữ thường, chữ hoa, chữ số, ký hiệu."
+      "show": "Hiện",
+      "hide": "Ẩn",
+      "ruleLength": "Từ {min} đến {max} ký tự",
+      "ruleKinds": "Có ít nhất {min} trong 4 loại (đã có {count})",
+      "kindLower": "chữ thường",
+      "kindUpper": "chữ hoa",
+      "kindDigit": "số",
+      "kindSymbol": "ký hiệu",
+      "match": "✓ Khớp",
+      "rejectedByServer": "Không dùng được mật khẩu này. Hãy chọn mật khẩu khác, không dễ đoán và chưa từng dùng."
     }
   },
   "chat": {

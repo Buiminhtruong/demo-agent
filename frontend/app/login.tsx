@@ -4,12 +4,14 @@ import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View, type TextInputInstance } from 'react-native';
 import { ApiRequestError } from '../src/api/client';
 import { errorMessageKey } from '../src/auth/error-message';
+import { SUCCESS_NOTICES } from '../src/auth/notices';
 import { homeHref } from '../src/auth/routes';
 import { useAuth } from '../src/auth/session';
 import { t } from '../src/i18n';
 import { AuthLayout } from '../src/ui/auth-layout';
 import { LinkButton, PrimaryButton } from '../src/ui/buttons';
 import { FormMessage } from '../src/ui/form-message';
+import { NoticeBanner } from '../src/ui/notice-banner';
 import { TextField } from '../src/ui/text-field';
 import { colors, fontSize, spacing } from '../src/ui/theme';
 
@@ -34,15 +36,19 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [messageKey, setMessageKey] = useState<string | null>(null);
+  /** Green banner at the top (e.g. password reset done); stays until the next sign-in try. */
+  const [bannerKey, setBannerKey] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   // A ref, not state: a second press before re-render must not send a second request.
   const busy = useRef(false);
   const passwordRef = useRef<TextInputInstance>(null);
 
-  // A message handed over by the code screen (code expired, account locked).
+  // A message handed over by another screen: red (code expired, account locked) or a green
+  // banner (password reset done).
   useEffect(() => {
     if (notice) {
-      setMessageKey(notice);
+      if (SUCCESS_NOTICES.has(notice)) setBannerKey(notice);
+      else setMessageKey(notice);
       clearNotice();
     }
   }, [notice, clearNotice]);
@@ -60,6 +66,7 @@ export default function LoginScreen() {
     if (!password) errors.password = required('auth.login.password');
     setFieldErrors(errors);
     setMessageKey(null);
+    setBannerKey(null);
     if (errors.employeeCode || errors.password) return;
 
     busy.current = true;
@@ -82,6 +89,7 @@ export default function LoginScreen() {
 
   return (
     <AuthLayout footer={<Text style={styles.notice}>{t('auth.login.notice')}</Text>}>
+      <NoticeBanner text={bannerKey ? t(bannerKey) : null} />
       <View style={styles.header}>
         <View testID="app-logo" style={styles.logo} />
         <Text style={styles.appName} accessibilityRole="header">

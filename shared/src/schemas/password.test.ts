@@ -1,11 +1,85 @@
 import {
+  checkPasswordRules,
   newPasswordSchema,
   passwordChangeSchema,
+  passwordKindCount,
+  passwordKinds,
   passwordResetConfirmSchema,
   passwordResetRequestSchema,
 } from './password';
 
 const ok = (v: unknown) => newPasswordSchema.safeParse(v).success;
+
+describe('passwordKinds', () => {
+  it('reports each kind used', () => {
+    expect(passwordKinds('abC1')).toEqual({ lower: true, upper: true, digit: true, symbol: false });
+    expect(passwordKinds('!')).toEqual({ lower: false, upper: false, digit: false, symbol: true });
+  });
+
+  it('reports nothing for an empty value', () => {
+    expect(passwordKinds('')).toEqual({ lower: false, upper: false, digit: false, symbol: false });
+  });
+
+  it('counts a space and non-Latin letters as symbols', () => {
+    expect(passwordKinds(' ').symbol).toBe(true);
+    expect(passwordKinds('\u3042').symbol).toBe(true);
+  });
+
+  it('agrees with passwordKindCount', () => {
+    for (const v of ['', 'a', 'aA', 'aA1', 'aA1!']) {
+      expect(Object.values(passwordKinds(v)).filter(Boolean)).toHaveLength(passwordKindCount(v));
+    }
+  });
+});
+
+describe('checkPasswordRules', () => {
+  it('empty value: nothing met', () => {
+    expect(checkPasswordRules('')).toEqual({
+      lengthOk: false,
+      kinds: { lower: false, upper: false, digit: false, symbol: false },
+      kindCount: 0,
+      kindsOk: false,
+      ok: false,
+    });
+  });
+
+  it('7 characters with 4 kinds: kinds met, length not', () => {
+    expect(checkPasswordRules('Abc12!x')).toMatchObject({
+      lengthOk: false,
+      kindCount: 4,
+      kindsOk: true,
+      ok: false,
+    });
+  });
+
+  it('8 characters with 2 kinds: length met, kinds not', () => {
+    expect(checkPasswordRules('password1')).toMatchObject({
+      lengthOk: true,
+      kindCount: 2,
+      kindsOk: false,
+      ok: false,
+    });
+  });
+
+  it('length boundaries: 8 and 128 met, 129 not', () => {
+    expect(checkPasswordRules('Abcdef12').lengthOk).toBe(true);
+    expect(checkPasswordRules(`Aa1${'x'.repeat(125)}`).lengthOk).toBe(true);
+    expect(checkPasswordRules(`Aa1${'x'.repeat(126)}`).lengthOk).toBe(false);
+  });
+
+  it.each([
+    '',
+    'Abc12!x',
+    'password1',
+    'Abcdef12',
+    'abcd 1234',
+    'ABCD!@#$%^',
+    `Aa1${'x'.repeat(125)}`,
+    `Aa1${'x'.repeat(126)}`,
+  ])('ok matches newPasswordSchema for %j', (value) => {
+    expect(checkPasswordRules(value).ok).toBe(ok(value));
+  });
+});
 
 describe('newPasswordSchema', () => {
   it('accepts 8 characters with 3 kinds', () => {

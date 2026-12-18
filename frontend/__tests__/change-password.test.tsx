@@ -1,9 +1,10 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 import { ApiRequestError, changePassword, getHealth, login, logout } from '../src/api/client';
 import type { createMemoryStorage } from '../src/auth/memory-storage';
 import { authStorage } from '../src/auth/storage';
+import { colors } from '../src/ui/theme';
 import { appRoutes, staffSession } from '../test-utils/auth-app';
 
 jest.mock('../src/api/client', () => {
@@ -34,18 +35,30 @@ const storage = authStorage as ReturnType<typeof createMemoryStorage>;
 
 const T = {
   title: 'パスワード変更',
-  requiredNotice: '仮パスワードでログインしました。続けるには新しいパスワードを設定してください。',
+  requiredNotice:
+    '管理者が発行した仮パスワードでログインしています。続けて利用するには新しいパスワードを設定してください。',
+  temporary: '仮パスワード',
   current: '現在のパスワード',
   newPassword: '新しいパスワード',
   confirmPassword: '新しいパスワード（確認）',
+  submitForced: 'パスワードを変更して続ける',
   submit: '変更する',
+  show: '表示',
+  back: '戻る',
   logout: 'ログアウト',
-  policyHint: '8文字以上で、英小文字・英大文字・数字・記号のうち3種類以上を含めてください。',
+  ruleLength: '8〜128文字',
+  ruleKinds: (n: number) => `英小文字・英大文字・数字・記号のうち3種類以上（現在 ${n} 種類）`,
+  match: '✓ 一致',
   mismatch: '新しいパスワードが一致しません。',
-  tooWeak:
-    'このパスワードは使用できません。8文字以上で、英小文字・英大文字・数字・記号のうち3種類以上を含めてください。過去に使ったパスワードや推測されやすいパスワードも使用できません。',
+  rejected:
+    'このパスワードは使用できません。推測されやすいものや以前使ったものではない、別のパスワードを入力してください。',
   same: '新しいパスワードが現在のパスワードと同じです。別のパスワードを入力してください。',
   currentInvalid: '現在のパスワードが正しくありません。',
+  temporaryInvalid: '仮パスワードが正しくありません。',
+  lockWarning:
+    '仮パスワードを誤って入力すると、ログイン失敗として数えられます。規定回数を超えるとアカウントがロックされます。',
+  lockWarningCurrent:
+    '現在のパスワードを誤って入力すると、ログイン失敗として数えられます。規定回数を超えるとアカウントがロックされます。',
   success: 'パスワードを変更しました。',
   tempExpired:
     '仮パスワードの有効期限が切れています。施設長に仮パスワードの再発行を依頼してください。',
@@ -71,17 +84,23 @@ async function openForcedChange() {
   await renderRouter(appRoutes, { initialUrl: '/login' });
   await loginWith(TEMP);
   await waitFor(() => expect(screen).toHavePathname('/change-password'));
-  await screen.findByLabelText(T.current);
+  await screen.findByLabelText(T.temporary);
+}
+
+const submitButton = () => screen.getByRole('button', { name: T.submitForced });
+
+async function type(current: string, newPassword: string, confirm: string) {
+  await fireEvent.changeText(screen.getByLabelText(T.temporary), current);
+  await fireEvent.changeText(screen.getByLabelText(T.newPassword), newPassword);
+  await fireEvent.changeText(screen.getByLabelText(T.confirmPassword), confirm);
 }
 
 async function fill(current: string, newPassword: string, confirm: string) {
-  await fireEvent.changeText(screen.getByLabelText(T.current), current);
-  await fireEvent.changeText(screen.getByLabelText(T.newPassword), newPassword);
-  await fireEvent.changeText(screen.getByLabelText(T.confirmPassword), confirm);
-  await fireEvent.press(screen.getByRole('button', { name: T.submit }));
+  await type(current, newPassword, confirm);
+  await fireEvent.press(submitButton());
 }
 
-describe('forced password change screen', () => {
+describe('S-18a forced password change screen (temporary password)', () => {
   beforeEach(() => {
     for (const m of [loginMock, logoutMock, changeMock, getHealthMock]) m.mockReset();
     storage.reset();
@@ -89,17 +108,27 @@ describe('forced password change screen', () => {
     logoutMock.mockResolvedValue(undefined);
   });
 
-  it('login with a temporary password → title, required notice, 3 hidden fields, hint, button, logout', async () => {
+  it('header title without a back button, amber notice, 3 hidden fields with show buttons, disabled button, red logout', async () => {
     await openForcedChange();
 
     expect(screen.getByRole('header', { name: T.title })).toBeTruthy();
-    expect(screen.getByText(T.requiredNotice)).toBeTruthy();
-    for (const label of [T.current, T.newPassword, T.confirmPassword]) {
+    expect(screen.queryByRole('button', { name: T.back })).toBeNull();
+    expect(screen.queryByRole('link', { name: T.back })).toBeNull();
+
+    const notice = screen.getByTestId('required-notice');
+    expect(notice).toHaveStyle({ backgroundColor: colors.warningBackground });
+    expect(within(notice).getByText(T.requiredNotice)).toBeTruthy();
+    expect(within(notice).getByText(T.temporary)).toHaveStyle({ fontWeight: 'bold' });
+
+    for (const label of [T.temporary, T.newPassword, T.confirmPassword]) {
       expect(screen.getByLabelText(label).props.secureTextEntry).toBe(true);
     }
-    expect(screen.getByText(T.policyHint)).toBeTruthy();
-    expect(screen.getByRole('button', { name: T.submit })).toBeTruthy();
-    expect(screen.getByRole('button', { name: T.logout })).toBeTruthy();
+    expect(screen.queryByLabelText(T.current)).toBeNull();
+    expect(screen.getAllByRole('button', { name: T.show })).toHaveLength(3);
+    expect(screen.getByText(T.ruleLength)).toBeTruthy();
+    expect(screen.getByText(T.ruleKinds(0))).toBeTruthy();
+    expect(submitButton()).toBeDisabled();
+    expect(screen.getByText(T.logout)).toHaveStyle({ color: colors.error });
   });
 
   it('the home screen cannot be opened before the change', async () => {
@@ -109,6 +138,25 @@ describe('forced password change screen', () => {
 
     await waitFor(() => expect(screen).toHavePathname('/change-password'));
     expect(getHealthMock).not.toHaveBeenCalled();
+  });
+
+  it('rules turn green and ✓ match shows as the user types', async () => {
+    await openForcedChange();
+
+    await type(TEMP, GOOD, GOOD);
+
+    expect(screen.getByText(T.ruleLength)).toHaveStyle({ color: colors.success });
+    expect(screen.getByText(T.ruleKinds(4))).toHaveStyle({ color: colors.success });
+    expect(screen.getByText(T.match)).toHaveStyle({ color: colors.success });
+    expect(submitButton()).toBeEnabled();
+  });
+
+  it('button disabled while the temporary password is empty, even with a valid new password', async () => {
+    await openForcedChange();
+
+    await type('', GOOD, GOOD);
+
+    expect(submitButton()).toBeDisabled();
   });
 
   it('right passwords → session no longer requires a change, home with the success message', async () => {
@@ -139,25 +187,33 @@ describe('forced password change screen', () => {
     await loginWith(GOOD);
 
     await waitFor(() => expect(screen).toHavePathname('/'));
-    expect(screen.queryByText(T.requiredNotice)).toBeNull();
+    expect(screen.queryByTestId('required-notice')).toBeNull();
     // The success message was shown once only.
     expect(screen.queryByText(T.success)).toBeNull();
   });
 
-  it('wrong current password → error under it, that field cleared, stays on the screen', async () => {
+  it('wrong temporary password → red field with the error under it, field cleared, pink lock warning', async () => {
     changeMock.mockRejectedValue(new ApiRequestError('CURRENT_PASSWORD_INVALID', 'x', 400));
     await openForcedChange();
+    expect(screen.queryByText(T.lockWarning)).toBeNull();
 
     await fill('wrong-temp', GOOD, GOOD);
 
-    expect(await screen.findByText(T.currentInvalid)).toBeTruthy();
-    expect(screen.getByLabelText(T.current).props.value).toBe('');
+    expect(await screen.findByText(T.temporaryInvalid)).toHaveStyle({ color: colors.error });
+    expect(screen.queryByText(T.currentInvalid)).toBeNull();
+    expect(screen.getByLabelText(T.temporary)).toHaveStyle({ borderColor: colors.error });
+    expect(screen.getByLabelText(T.temporary).props.value).toBe('');
     expect(screen.getByLabelText(T.newPassword).props.value).toBe(GOOD);
+    expect(screen.getByTestId('lock-warning')).toHaveStyle({
+      backgroundColor: colors.errorBackground,
+    });
+    expect(screen.getByText(T.lockWarning)).toBeTruthy();
+    expect(submitButton()).toBeDisabled();
     expect(screen).toHavePathname('/change-password');
     await expect(storage.loadSession()).resolves.toEqual(requiredSession);
   });
 
-  it('new password same as the current one → error, no API call', async () => {
+  it('new password same as the temporary one → error under the new field, no API call', async () => {
     await openForcedChange();
 
     await fill(GOOD, GOOD, GOOD);
@@ -166,35 +222,28 @@ describe('forced password change screen', () => {
     expect(changeMock).not.toHaveBeenCalled();
   });
 
-  it('empty fields → required errors, no API call', async () => {
-    await openForcedChange();
-
-    await fireEvent.press(screen.getByRole('button', { name: T.submit }));
-
-    expect(screen.getByText('現在のパスワードを入力してください')).toBeTruthy();
-    expect(screen.getByText('新しいパスワードを入力してください')).toBeTruthy();
-    expect(changeMock).not.toHaveBeenCalled();
-  });
-
-  it('new fields differ → mismatch, no API call', async () => {
+  it('new fields differ → red mismatch under the confirm field, button disabled', async () => {
     await openForcedChange();
 
     await fill(TEMP, GOOD, `${GOOD}x`);
 
-    expect(screen.getByText(T.mismatch)).toBeTruthy();
+    expect(screen.getByText(T.mismatch)).toHaveStyle({ color: colors.error });
+    expect(screen.getByLabelText(T.confirmPassword)).toHaveStyle({ borderColor: colors.error });
+    expect(submitButton()).toBeDisabled();
     expect(changeMock).not.toHaveBeenCalled();
   });
 
-  it('weak new password → too-weak message, no API call', async () => {
+  it('weak new password → rule stays grey, button disabled, no API call', async () => {
     await openForcedChange();
 
     await fill(TEMP, 'Pass#12', 'Pass#12');
 
-    expect(screen.getByText(T.tooWeak)).toBeTruthy();
+    expect(screen.getByText(T.ruleLength)).toHaveStyle({ color: colors.textMuted });
+    expect(submitButton()).toBeDisabled();
     expect(changeMock).not.toHaveBeenCalled();
   });
 
-  it('a pasted 129-character new password is not cut: too-weak message, no API call', async () => {
+  it('a pasted 129-character new password is not cut: button disabled, no API call', async () => {
     await openForcedChange();
     const long = `Aa1#${'x'.repeat(125)}`;
 
@@ -203,18 +252,23 @@ describe('forced password change screen', () => {
     expect(screen.getByLabelText(T.newPassword).props.value).toBe(long);
     expect(screen.getByLabelText(T.newPassword).props.maxLength).toBeUndefined();
     expect(screen.getByLabelText(T.confirmPassword).props.maxLength).toBeUndefined();
-    expect(screen.getByText(T.tooWeak)).toBeTruthy();
+    expect(submitButton()).toBeDisabled();
     expect(changeMock).not.toHaveBeenCalled();
   });
 
-  it('PASSWORD_TOO_WEAK from the server → too-weak message, stays', async () => {
+  it('PASSWORD_TOO_WEAK from the server → dark toast at the bottom, stays; typing hides it', async () => {
     changeMock.mockRejectedValue(new ApiRequestError('PASSWORD_TOO_WEAK', 'x', 400));
     await openForcedChange();
 
     await fill(TEMP, GOOD, GOOD);
 
-    expect(await screen.findByText(T.tooWeak)).toBeTruthy();
+    const toast = await screen.findByTestId('toast');
+    expect(toast).toHaveTextContent(T.rejected);
+    expect(toast).toHaveStyle({ backgroundColor: colors.toastBackground, position: 'absolute' });
     expect(screen).toHavePathname('/change-password');
+
+    await fireEvent.changeText(screen.getByLabelText(T.newPassword), 'Other#2026');
+    expect(screen.queryByTestId('toast')).toBeNull();
   });
 
   it('temporary password expired → signed out (server too), login with that message', async () => {
@@ -270,8 +324,8 @@ describe('forced password change screen', () => {
 
     await fill(TEMP, GOOD, GOOD);
     await waitFor(() => expect(changeMock).toHaveBeenCalledTimes(1));
-    expect(screen.getByRole('button', { name: T.submit })).toBeBusy();
-    await fireEvent.press(screen.getByRole('button', { name: T.submit }));
+    expect(submitButton()).toBeBusy();
+    await fireEvent.press(submitButton());
 
     expect(changeMock).toHaveBeenCalledTimes(1);
     resolve();
@@ -294,12 +348,29 @@ describe('forced password change screen', () => {
     await waitFor(() => expect(screen).toHavePathname('/login'));
   });
 
-  it('normal session may open it (later S-18), without the temporary-password notice', async () => {
+  it('normal session, wrong current password → current-password wording in the error and lock warning', async () => {
+    changeMock.mockRejectedValue(new ApiRequestError('CURRENT_PASSWORD_INVALID', 'x', 400));
+    await storage.saveSession(staffSession);
+    await renderRouter(appRoutes, { initialUrl: '/change-password' });
+    await fireEvent.changeText(await screen.findByLabelText(T.current), 'wrong-old');
+    await fireEvent.changeText(screen.getByLabelText(T.newPassword), GOOD);
+    await fireEvent.changeText(screen.getByLabelText(T.confirmPassword), GOOD);
+
+    await fireEvent.press(screen.getByRole('button', { name: T.submit }));
+
+    expect(await screen.findByText(T.currentInvalid)).toBeTruthy();
+    expect(screen.getByText(T.lockWarningCurrent)).toBeTruthy();
+    expect(screen.queryByText(T.temporaryInvalid)).toBeNull();
+  });
+
+  it('normal session may open it (later S-18): current-password label, no notice, plain button', async () => {
     await storage.saveSession(staffSession);
 
     await renderRouter(appRoutes, { initialUrl: '/change-password' });
 
     expect(await screen.findByLabelText(T.current)).toBeTruthy();
-    expect(screen.queryByText(T.requiredNotice)).toBeNull();
+    expect(screen.queryByLabelText(T.temporary)).toBeNull();
+    expect(screen.queryByTestId('required-notice')).toBeNull();
+    expect(screen.getByRole('button', { name: T.submit })).toBeDisabled();
   });
 });
