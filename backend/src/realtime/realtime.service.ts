@@ -1,5 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { RealtimeEnvelope, RealtimeLoggedEvent, RealtimePayloads } from '@shisetsu/shared';
+import type {
+  RealtimeEnvelope,
+  RealtimeLoggedEvent,
+  RealtimePayloads,
+  SessionRevokedReason,
+} from '@shisetsu/shared';
 import type { Server } from 'socket.io';
 import { RealtimeEventLog } from './event-log';
 
@@ -43,6 +48,22 @@ export class RealtimeService {
     } catch {
       this.logger.warn(`Realtime event ${event} could not be sent`);
       return null;
+    }
+  }
+
+  /**
+   * Cuts the realtime connections of revoked sessions on every server instance: they get
+   * `session:revoked` and are disconnected. Call only AFTER the revoking transaction committed.
+   * Never throws; the periodic re-check of each socket is the safety net.
+   */
+  revokeSessions(sessionIds: string[], reason: SessionRevokedReason): void {
+    if (!this.server || sessionIds.length === 0) return;
+    const rooms = sessionIds.map(sessionRoom);
+    try {
+      this.server.to(rooms).emit('session:revoked', { reason });
+      this.server.in(rooms).disconnectSockets(true);
+    } catch {
+      this.logger.warn('Realtime disconnect of revoked sessions failed');
     }
   }
 }

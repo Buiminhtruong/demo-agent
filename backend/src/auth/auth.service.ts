@@ -32,6 +32,7 @@ import { isLockDateReached } from '../common/time/tokyo-date';
 import type { AuthUser } from '../permissions/current-user';
 import { ScopeService } from '../permissions/scope.service';
 import { SettingsService } from '../permissions/settings.service';
+import { RealtimeService } from '../realtime/realtime.service';
 import { MAIL_SENDER, type MailSender } from '../mail/mail-sender';
 import { lockableRoles } from '../users/users.service';
 import {
@@ -120,6 +121,7 @@ export class AuthService {
     private readonly trustedDevices: TrustedDevicesService,
     @Inject(PASSWORD_VERIFIER) private readonly verifier: PasswordVerifier,
     @Inject(MAIL_SENDER) private readonly mail: MailSender,
+    private readonly realtime: RealtimeService,
   ) {}
 
   /**
@@ -393,6 +395,8 @@ export class AuthService {
   /** Revokes the caller's current session. */
   async logout(token: string, user: AuthUser, ctx: RequestContext): Promise<void> {
     const revoked = await this.sessions.revoke(token);
+    // The revoke is its own committed statement: cut that session's realtime connection now.
+    if (revoked) this.realtime.revokeSessions([revoked], 'logout');
     await this.audit.record({
       action: 'logout',
       actorUserId: user.id,
@@ -424,8 +428,8 @@ export class AuthService {
     await this.scope.assertCan(actor, 'account.manage', { facilityId: target.facilityId });
     if (!lockableRoles(actor.role).includes(target.role)) throw new NotFoundException('Not found');
 
-    return this.prisma.$transaction(async (tx) => {
-      const revokedSessions = await this.sessions.revokeAllForUser(target.id, tx);
+    const revokedIds = await this.prisma.$transaction(async (tx) => {
+      const ids = await this.sessions.revokeAllForUser(target.id, tx);
       await this.audit.record(
         {
           action: 'force_logout',
@@ -434,12 +438,15 @@ export class AuthService {
           facilityId: target.facilityId,
           ip: ctx.ip,
           device: deviceOf(undefined, ctx.userAgent),
-          details: { revokedSessions },
+          details: { revokedSessions: ids.length },
         },
         tx,
       );
-      return { revokedSessions };
+      return ids;
     });
+    // Only after the commit: a rolled-back revoke must not cut anyone.
+    this.realtime.revokeSessions(revokedIds, 'force_logout');
+    return { revokedSessions: revokedIds.length };
   }
 
   /**
@@ -607,14 +614,14 @@ export class AuthService {
     });
     if (failedCount < maxAttempts) throw wrongPassword();
 
-    await this.prisma.$transaction(async (tx) => {
+    const revokedIds = await this.prisma.$transaction(async (tx) => {
       // Only the attempt that flips active → locked writes account_locked (exactly once).
       const { count } = await tx.user.updateMany({
         where: { id: self.targetUserId, status: 'active' },
         data: { status: 'locked', lockedAt: new Date(), lockReason: TOO_MANY_FAILURES },
       });
-      if (count !== 1) return;
-      const revokedSessions = await this.sessions.revokeAllForUser(self.targetUserId, tx);
+      if (count !== 1) return [];
+      const ids = await this.sessions.revokeAllForUser(self.targetUserId, tx);
       // Remembered devices are forgotten too: after an unlock the code is asked again.
       const revokedDevices = await this.trustedDevices.revokeAllForUser(self.targetUserId, tx);
       await this.audit.record(
@@ -622,11 +629,18 @@ export class AuthService {
           ...self,
           action: 'account_locked',
           actorUserId: null,
-          details: { reason: TOO_MANY_FAILURES, failedCount, revokedSessions, revokedDevices },
+          details: {
+            reason: TOO_MANY_FAILURES,
+            failedCount,
+            revokedSessions: ids.length,
+            revokedDevices,
+          },
         },
         tx,
       );
+      return ids;
     });
+    this.realtime.revokeSessions(revokedIds, 'locked');
     throw accountLocked();
   }
 }

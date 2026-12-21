@@ -82,37 +82,42 @@ export class SessionsService {
     return { id: session.id, userId: session.userId };
   }
 
-  /** Revokes one session; returns whether a live session was revoked. */
-  async revoke(token: string, now: Date = new Date()): Promise<boolean> {
-    if (!token || token.length > MAX_TOKEN_LENGTH) return false;
-    const { count } = await this.prisma.userSession.updateMany({
+  /**
+   * Revokes one session; returns its id when a live session was revoked, otherwise null.
+   * (Ids let the caller cut that session's realtime connections once the change is committed.)
+   */
+  async revoke(token: string, now: Date = new Date()): Promise<string | null> {
+    if (!token || token.length > MAX_TOKEN_LENGTH) return null;
+    const rows = await this.prisma.userSession.updateManyAndReturn({
       where: { tokenHash: hashToken(token), revokedAt: null },
       data: { revokedAt: now },
+      select: { id: true },
     });
-    return count > 0;
+    return rows[0]?.id ?? null;
   }
 
-  /** Revokes every live session of a user (all devices); returns how many were revoked. */
+  /** Revokes every live session of a user (all devices); returns the revoked session ids. */
   async revokeAllForUser(
     userId: string,
     tx?: Prisma.TransactionClient,
     now: Date = new Date(),
-  ): Promise<number> {
-    const { count } = await (tx ?? this.prisma).userSession.updateMany({
+  ): Promise<string[]> {
+    const rows = await (tx ?? this.prisma).userSession.updateManyAndReturn({
       where: { userId, revokedAt: null, expiresAt: { gt: now } },
       data: { revokedAt: now },
+      select: { id: true },
     });
-    return count;
+    return rows.map((r) => r.id);
   }
 
-  /** Revokes every live session of a user except the one of `keepToken`; returns how many. */
+  /** Revokes every live session of a user except the one of `keepToken`; returns their ids. */
   async revokeOthersForUser(
     userId: string,
     keepToken: string,
     tx?: Prisma.TransactionClient,
     now: Date = new Date(),
-  ): Promise<number> {
-    const { count } = await (tx ?? this.prisma).userSession.updateMany({
+  ): Promise<string[]> {
+    const rows = await (tx ?? this.prisma).userSession.updateManyAndReturn({
       where: {
         userId,
         revokedAt: null,
@@ -120,7 +125,8 @@ export class SessionsService {
         tokenHash: { not: hashToken(keepToken) },
       },
       data: { revokedAt: now },
+      select: { id: true },
     });
-    return count;
+    return rows.map((r) => r.id);
   }
 }

@@ -12,6 +12,7 @@ import type { MailMessage, MailSender } from '../mail/mail-sender';
 import type { AuthUser } from '../permissions/current-user';
 import type { ScopeService } from '../permissions/scope.service';
 import type { SettingsService, TwoFactorPolicy } from '../permissions/settings.service';
+import type { RealtimeService } from '../realtime/realtime.service';
 import { AuthService, deviceOf, isTempPasswordExpired, type SelfContext } from './auth.service';
 import {
   codeExpiryOf,
@@ -253,7 +254,11 @@ function setup(
       if (u) u.failedLoginCount = Math.max(u.failedLoginCount - 1, 0);
       return u ? 1 : 0;
     }),
-    $transaction: jest.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma)),
+    $transaction: jest.fn(async (fn: (tx: unknown) => Promise<unknown>) => {
+      const result = await fn(prisma);
+      timeline.push('commit');
+      return result;
+    }),
   };
 
   const sessionsService = {
@@ -265,13 +270,20 @@ function setup(
     revoke: jest.fn(async (token: string) => {
       const s = sessions.find((x) => x.token === token && !x.revoked);
       if (s) s.revoked = true;
-      return Boolean(s);
+      return s ? `sid-${s.token}` : null;
     }),
     revokeAllForUser: jest.fn(async (userId: string) => {
       const live = sessions.filter((x) => x.userId === userId && !x.revoked);
       live.forEach((x) => (x.revoked = true));
-      return live.length;
+      return live.map((x) => `sid-${x.token}`);
     }),
+  };
+  /** Order of transaction commits and realtime disconnects ("commit" / "revoke:<reason>"). */
+  const timeline: string[] = [];
+  const realtime = {
+    revokeSessions: jest.fn((ids: string[], reason: string) =>
+      timeline.push(`revoke:${reason}:${ids.join(',')}`),
+    ),
   };
   const auditService = { record: jest.fn(async (e: AuditEntry) => void audit.push(e)) };
   const settings = {
@@ -328,6 +340,7 @@ function setup(
     trustedDevices as unknown as TrustedDevicesService,
     verifier as PasswordVerifier,
     mail as MailSender,
+    realtime as unknown as RealtimeService,
   );
   const ctx = { ip: '203.0.113.9', userAgent: 'Mozilla/5.0 test' };
   const login = (
@@ -361,6 +374,8 @@ function setup(
     sent,
     setMailError,
     codeInMail,
+    realtime,
+    timeline,
   };
 }
 
@@ -1158,6 +1173,71 @@ describe('AuthService.logout / forceLogout', () => {
     await expect(t.service.forceLogout(actor, UUID, t.ctx)).rejects.toBe(error);
     expect(t.sessions[0].revoked).toBe(false);
     expect(t.audit).toEqual([]);
+    expect(t.realtime.revokeSessions).not.toHaveBeenCalled();
+  });
+
+  describe('realtime connections of revoked sessions', () => {
+    it('logout cuts the realtime connection of the current session only', async () => {
+      const t = setup();
+      t.sessions.push(
+        { userId: UUID, token: 'a', revoked: false },
+        { userId: UUID, token: 'b', revoked: false },
+      );
+      const me: AuthUser = { id: UUID, role: 'staff', facilityId: 'fac-1', regionId: 'r1' };
+      await t.service.logout('a', me, t.ctx);
+      expect(t.realtime.revokeSessions).toHaveBeenCalledWith(['sid-a'], 'logout');
+    });
+
+    it('logout of an already ended session → nothing to cut', async () => {
+      const t = setup();
+      const me: AuthUser = { id: UUID, role: 'staff', facilityId: 'fac-1', regionId: 'r1' };
+      await t.service.logout('gone', me, t.ctx);
+      expect(t.realtime.revokeSessions).not.toHaveBeenCalled();
+    });
+
+    it('forceLogout cuts every revoked session, after the transaction committed', async () => {
+      const t = setup();
+      t.sessions.push(
+        { userId: UUID, token: 'a', revoked: false },
+        { userId: UUID, token: 'b', revoked: false },
+      );
+      await t.service.forceLogout(actor, UUID, t.ctx);
+      expect(t.timeline).toEqual(['commit', 'revoke:force_logout:sid-a,sid-b']);
+    });
+
+    it('forceLogout whose transaction fails (audit error) → no realtime disconnect', async () => {
+      const t = setup();
+      t.sessions.push({ userId: UUID, token: 'a', revoked: false });
+      const boom = new Error('audit failed');
+      (t.prisma.$transaction as jest.Mock).mockImplementationOnce(async () => {
+        throw boom;
+      });
+      await expect(t.service.forceLogout(actor, UUID, t.ctx)).rejects.toBe(boom);
+      expect(t.realtime.revokeSessions).not.toHaveBeenCalled();
+    });
+
+    it('locking after too many wrong passwords cuts the sessions after the commit', async () => {
+      const t = setup({ users: [makeUser({ failedLoginCount: 4 })] });
+      t.sessions.push({ userId: UUID, token: 'old', revoked: false });
+      t.setVerifier('invalid');
+      await expectCode(t.login('wrong'), 403, ERROR_CODES.ACCOUNT_LOCKED);
+      expect(t.timeline).toEqual(['commit', 'revoke:locked:sid-old']);
+    });
+
+    it('a concurrent attempt that finds the account already locked cuts nothing', async () => {
+      const t = setup({ users: [makeUser({ failedLoginCount: 4 })] });
+      t.sessions.push({ userId: UUID, token: 'old', revoked: false });
+      t.setVerifier('invalid');
+      // Another request locks between the status check and the lock: no row is updated here.
+      t.verifier.verify.mockImplementationOnce(async () => {
+        t.users[0].status = 'locked';
+        return 'invalid';
+      });
+      await expectCode(t.login('wrong'), 403, ERROR_CODES.ACCOUNT_LOCKED);
+      const cut = t.realtime.revokeSessions.mock.calls.flatMap(([ids]) => ids);
+      expect(cut).toEqual([]);
+      expect(t.sessions[0].revoked).toBe(false);
+    });
   });
 });
 

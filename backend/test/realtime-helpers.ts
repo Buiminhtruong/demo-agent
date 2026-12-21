@@ -98,8 +98,15 @@ export function collect<T = unknown>(socket: Socket, event: string): T[] {
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Active staff without a lock date, excluding the shared test accounts. */
-export async function freeStaffCodes(prisma: PrismaClient, count: number): Promise<string[]> {
+/**
+ * Active staff without a lock date, excluding the shared test accounts. `skip` keeps a test file
+ * that changes accounts (lock, password) off the ones other realtime files use.
+ */
+export async function freeStaffCodes(
+  prisma: PrismaClient,
+  count: number,
+  skip = 0,
+): Promise<string[]> {
   const users = await prisma.user.findMany({
     where: {
       role: 'staff',
@@ -109,6 +116,7 @@ export async function freeStaffCodes(prisma: PrismaClient, count: number): Promi
       employeeCode: { startsWith: 'S-' },
     },
     orderBy: { employeeCode: 'desc' },
+    skip,
     take: count,
     select: { employeeCode: true },
   });

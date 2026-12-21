@@ -8,6 +8,7 @@ import { ScopeService } from '../permissions/scope.service';
 import type { SettingsService } from '../permissions/settings.service';
 import type { SessionsService } from '../auth/sessions.service';
 import type { TrustedDevicesService } from '../auth/trusted-devices.service';
+import type { RealtimeService } from '../realtime/realtime.service';
 import { UsersService } from './users.service';
 
 const careFacility = { id: 'fac-care', code: 'F-TEST-01', type: 'care', status: 'active' };
@@ -30,6 +31,7 @@ function makeService(facility: unknown = careFacility, create = jest.fn()) {
       makeScope(prisma),
       {} as unknown as SessionsService,
       {} as unknown as TrustedDevicesService,
+      {} as unknown as RealtimeService,
     ),
     prisma,
   };
@@ -213,11 +215,21 @@ function makeAdminService(found: unknown = targetRow('staff'), writeCount = 1) {
       updateMany,
     },
     $transaction: jest.fn(
-      async (ops: Promise<unknown>[] | ((tx: unknown) => Promise<unknown>)): Promise<unknown> =>
-        typeof ops === 'function' ? ops(txClient) : Promise.all(ops),
+      async (ops: Promise<unknown>[] | ((tx: unknown) => Promise<unknown>)): Promise<unknown> => {
+        const result = await (typeof ops === 'function' ? ops(txClient) : Promise.all(ops));
+        timeline.push('commit');
+        return result;
+      },
     ),
   };
-  const sessions = { revokeAllForUser: jest.fn(async () => 2) };
+  /** Order of transaction commits and realtime disconnects. */
+  const timeline: string[] = [];
+  const realtime = {
+    revokeSessions: jest.fn((ids: string[], reason: string) =>
+      timeline.push(`revoke:${reason}:${ids.join(',')}`),
+    ),
+  };
+  const sessions = { revokeAllForUser: jest.fn(async () => ['s1', 's2']) };
   const trustedDevices = { revokeAllForUser: jest.fn(async () => 1) };
   const txClient: unknown = prisma;
   return {
@@ -226,10 +238,13 @@ function makeAdminService(found: unknown = targetRow('staff'), writeCount = 1) {
       makeScope(prisma),
       sessions as unknown as SessionsService,
       trustedDevices as unknown as TrustedDevicesService,
+      realtime as unknown as RealtimeService,
     ),
     prisma,
     sessions,
     trustedDevices,
+    realtime,
+    timeline,
   };
 }
 
@@ -310,6 +325,22 @@ describe('UsersService.setLocked — quy tắc khóa/mở khóa', () => {
     );
     expect(sessions.revokeAllForUser).not.toHaveBeenCalled();
     expect(trustedDevices.revokeAllForUser).not.toHaveBeenCalled();
+  });
+
+  it('admin lock cuts the realtime connections of the revoked sessions after the commit', async () => {
+    const locking = makeAdminService();
+    await locking.service.setLocked(manager, TARGET_ID, true);
+    expect(locking.timeline).toEqual(['commit', 'revoke:locked:s1,s2']);
+  });
+
+  it('unlock, or a lock that writes no row, cuts no realtime connection', async () => {
+    const unlocking = makeAdminService(targetRow('staff', 'locked'));
+    await unlocking.service.setLocked(manager, TARGET_ID, false);
+    expect(unlocking.realtime.revokeSessions.mock.calls.flatMap(([ids]) => ids)).toEqual([]);
+
+    const raced = makeAdminService(targetRow('staff'), 0);
+    await raced.service.setLocked(manager, TARGET_ID, true).catch(() => undefined);
+    expect(raced.realtime.revokeSessions).not.toHaveBeenCalled();
   });
 
   it('tìm người bị thao tác kèm bộ lọc phạm vi của actor (lọc ở câu truy vấn)', async () => {

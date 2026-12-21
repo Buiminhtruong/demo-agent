@@ -16,6 +16,7 @@ import {
 import { z } from 'zod';
 import { SessionsService } from '../auth/sessions.service';
 import { TrustedDevicesService } from '../auth/trusted-devices.service';
+import { RealtimeService } from '../realtime/realtime.service';
 import { PrismaService } from '../common/prisma/prisma.service';
 import type { AuthUser } from '../permissions/current-user';
 import { ScopeService } from '../permissions/scope.service';
@@ -139,6 +140,7 @@ export class UsersService {
     private readonly scope: ScopeService,
     private readonly sessions: SessionsService,
     private readonly trustedDevices: TrustedDevicesService,
+    private readonly realtime: RealtimeService,
   ) {}
 
   /**
@@ -210,7 +212,7 @@ export class UsersService {
     const data: Prisma.UserUpdateManyMutationInput = locked
       ? { status: 'locked', lockedAt: now, lockReason: ADMIN_LOCK }
       : { status: 'active', failedLoginCount: 0, lockedAt: null, lockReason: null };
-    const count = await this.prisma.$transaction(async (tx) => {
+    const { count, revokedIds } = await this.prisma.$transaction(async (tx) => {
       const result = await tx.user.updateMany({
         where: {
           id: target.id,
@@ -220,13 +222,14 @@ export class UsersService {
         },
         data,
       });
-      if (result.count > 0 && locked) {
-        await this.sessions.revokeAllForUser(target.id, tx, now);
-        await this.trustedDevices.revokeAllForUser(target.id, tx, now);
-      }
-      return result.count;
+      if (result.count === 0 || !locked) return { count: result.count, revokedIds: [] };
+      const ids = await this.sessions.revokeAllForUser(target.id, tx, now);
+      await this.trustedDevices.revokeAllForUser(target.id, tx, now);
+      return { count: result.count, revokedIds: ids };
     });
     if (count === 0) throw new NotFoundException('Not found');
+    // After the commit: the locked person's open app connections are cut at once.
+    this.realtime.revokeSessions(revokedIds, 'locked');
     return toAdminRow(await this.findInScope(facilityScope, target.id));
   }
 

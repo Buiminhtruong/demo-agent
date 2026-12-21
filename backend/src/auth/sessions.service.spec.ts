@@ -50,6 +50,13 @@ function fakePrisma() {
       hit.forEach((r) => Object.assign(r, data));
       return { count: hit.length };
     }),
+    updateManyAndReturn: jest.fn(
+      async ({ where, data }: { where: Where; data: Partial<Row>; select: { id: true } }) => {
+        const hit = rows.filter((r) => matches(r, where));
+        hit.forEach((r) => Object.assign(r, data));
+        return hit.map((r) => ({ id: r.id }));
+      },
+    ),
   };
   return { rows, prisma: { userSession } as unknown as PrismaService, userSession };
 }
@@ -182,38 +189,42 @@ describe('SessionsService', () => {
     });
   });
 
-  it('revoke returns true once, then false', async () => {
-    const { service } = setup();
+  it('revoke returns the revoked session id once, then null', async () => {
+    const { service, rows } = setup();
     const { token } = await service.create('u1', { device: null, ip: null });
-    await expect(service.revoke(token)).resolves.toBe(true);
-    await expect(service.revoke(token)).resolves.toBe(false);
-    await expect(service.revoke('unknown')).resolves.toBe(false);
+    await expect(service.revoke(token)).resolves.toBe(rows[0].id);
+    await expect(service.revoke(token)).resolves.toBeNull();
+    await expect(service.revoke('unknown')).resolves.toBeNull();
+    await expect(service.revoke('')).resolves.toBeNull();
   });
 
-  it('revokeAllForUser revokes every live session of that user only and returns the count', async () => {
-    const { service } = setup();
+  it('revokeAllForUser revokes every live session of that user only and returns their ids', async () => {
+    const { service, rows } = setup();
     const a = await service.create('u1', { device: 'a', ip: null }, undefined, T0);
     const b = await service.create('u1', { device: 'b', ip: null }, undefined, T0);
     const other = await service.create('u2', { device: null, ip: null }, undefined, T0);
     const already = await service.create('u1', { device: null, ip: null }, undefined, T0);
     await service.revoke(already.token, T0);
 
-    await expect(service.revokeAllForUser('u1', undefined, at(1000))).resolves.toBe(2);
+    await expect(service.revokeAllForUser('u1', undefined, at(1000))).resolves.toEqual([
+      rows[0].id,
+      rows[1].id,
+    ]);
     await expect(service.findUserIdByToken(a.token, at(2000))).resolves.toBeNull();
     await expect(service.findUserIdByToken(b.token, at(2000))).resolves.toBeNull();
     await expect(service.findUserIdByToken(other.token, at(2000))).resolves.toBe('u2');
-    await expect(service.revokeAllForUser('u1', undefined, at(3000))).resolves.toBe(0);
+    await expect(service.revokeAllForUser('u1', undefined, at(3000))).resolves.toEqual([]);
   });
 
   it('revokeOthersForUser keeps the given session and revokes the other live ones', async () => {
-    const { service } = setup();
+    const { service, rows } = setup();
     const current = await service.create('u1', { device: 'a', ip: null }, undefined, T0);
     const phone = await service.create('u1', { device: 'b', ip: null }, undefined, T0);
     const other = await service.create('u2', { device: null, ip: null }, undefined, T0);
 
     await expect(
       service.revokeOthersForUser('u1', current.token, undefined, at(1000)),
-    ).resolves.toBe(1);
+    ).resolves.toEqual([rows[1].id]);
     await expect(service.findUserIdByToken(current.token, at(2000))).resolves.toBe('u1');
     await expect(service.findUserIdByToken(phone.token, at(2000))).resolves.toBeNull();
     await expect(service.findUserIdByToken(other.token, at(2000))).resolves.toBe('u2');

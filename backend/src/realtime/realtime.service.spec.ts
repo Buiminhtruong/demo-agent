@@ -30,3 +30,52 @@ describe('RealtimeService.emitToUser', () => {
     expect(t.emit).not.toHaveBeenCalled();
   });
 });
+
+describe('RealtimeService.revokeSessions', () => {
+  function revokeSetup(opts: { attached?: boolean; failing?: boolean } = {}) {
+    const calls: string[] = [];
+    const server = {
+      to: jest.fn((rooms: string[]) => ({
+        emit: jest.fn((event: string, payload: unknown) => {
+          if (opts.failing) throw new Error('adapter down');
+          calls.push(`emit ${rooms.join(',')} ${event} ${JSON.stringify(payload)}`);
+        }),
+      })),
+      in: jest.fn((rooms: string[]) => ({
+        disconnectSockets: jest.fn((close: boolean) =>
+          calls.push(`disconnect ${rooms.join(',')} ${close}`),
+        ),
+      })),
+    };
+    const service = new RealtimeService({} as RealtimeEventLog);
+    if (opts.attached !== false) service.attach(server as unknown as Server);
+    return { service, server, calls };
+  }
+
+  it('tells the session rooms session:revoked, then closes their connections', () => {
+    const t = revokeSetup();
+    t.service.revokeSessions(['s1', 's2'], 'force_logout');
+    expect(t.calls).toEqual([
+      'emit session:s1,session:s2 session:revoked {"reason":"force_logout"}',
+      'disconnect session:s1,session:s2 true',
+    ]);
+  });
+
+  it('no session ids → nothing sent', () => {
+    const t = revokeSetup();
+    t.service.revokeSessions([], 'locked');
+    expect(t.server.to).not.toHaveBeenCalled();
+    expect(t.server.in).not.toHaveBeenCalled();
+  });
+
+  it('before the gateway started → no-op', () => {
+    expect(() =>
+      revokeSetup({ attached: false }).service.revokeSessions(['s1'], 'logout'),
+    ).not.toThrow();
+  });
+
+  it('adapter failure never reaches the caller (the revoke is already committed)', () => {
+    const t = revokeSetup({ failing: true });
+    expect(() => t.service.revokeSessions(['s1'], 'logout')).not.toThrow();
+  });
+});
