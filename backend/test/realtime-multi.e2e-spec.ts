@@ -96,7 +96,8 @@ describe('Realtime across several server instances (real Redis)', () => {
     await b.app.get(RealtimeService).emitToUser(aliceId, 'message:new', { n: 2 });
     await emitOnA({ n: 3 });
     await sleep(500);
-    expect(got).toEqual([1, 2, 3]);
+    // Arrival order may differ (B's own emit is local, A's goes through Redis); the ids do not.
+    expect([...got].sort((x, y) => x - y)).toEqual([1, 2, 3]);
   });
 
   it('events missed while offline are replayed by B even when A sent them', async () => {

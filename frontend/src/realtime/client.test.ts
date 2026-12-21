@@ -201,4 +201,55 @@ describe('createRealtimeClient', () => {
     expect(received).toEqual([]);
     expect(onRevoked).not.toHaveBeenCalled();
   });
+  describe('server counter restarted while connected (key expired, Redis data lost)', () => {
+    it('a live id at or below lastEventId that was never delivered → sync:reset, then the event', () => {
+      const { client, socket, received } = setup();
+      socket.accept();
+      socket.serverEmit('sync:ready', { latestEventId: 0 });
+      for (let id = 1; id <= 5; id++) socket.serverEmit('message:new', envelope(id));
+      received.splice(0);
+
+      socket.serverEmit('message:new', {
+        ...envelope(1, { text: 'after restart' }),
+        at: '2026-12-21T01:00:00.000Z',
+      });
+      expect(received.map((r) => r.event)).toEqual(['sync:reset', 'message:new']);
+      expect(received[0].payload).toEqual({ latestEventId: null });
+      expect((received[1].payload as RealtimeEnvelope).data).toEqual({ text: 'after restart' });
+      expect(client.lastEventId).toBe(1);
+
+      socket.serverEmit('message:new', envelope(2));
+      expect(client.lastEventId).toBe(2);
+      expect(received).toHaveLength(3);
+    });
+
+    it('ids only known from sync:ready (never delivered) count as a restart too', () => {
+      const { client, socket, received } = setup();
+      socket.accept();
+      socket.serverEmit('sync:ready', { latestEventId: 40 });
+      socket.serverEmit('message:new', envelope(1));
+      expect(received.map((r) => r.event)).toEqual(['sync:reset', 'message:new']);
+      expect(client.lastEventId).toBe(1);
+    });
+
+    it('a recently delivered id coming again is a duplicate: dropped, no reset', () => {
+      const { socket, received } = setup();
+      socket.accept();
+      socket.serverEmit('sync:ready', { latestEventId: 0 });
+      socket.serverEmit('message:new', envelope(1));
+      socket.serverEmit('message:new', envelope(2));
+      socket.serverEmit('message:new', envelope(1));
+      socket.serverEmit('message:new', envelope(2));
+      expect(received.map((r) => r.event)).toEqual(['message:new', 'message:new']);
+    });
+
+    it('the reconnect after a restart sends the new lastEventId', () => {
+      const { socket } = setup();
+      socket.accept();
+      socket.serverEmit('sync:ready', { latestEventId: 9 });
+      socket.serverEmit('message:new', envelope(1));
+      socket.drop();
+      expect(socket.lastHandshake).toEqual({ token: 'session-token', lastEventId: 1 });
+    });
+  });
 });

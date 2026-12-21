@@ -11,7 +11,9 @@ import {
   type PasswordVerifier,
 } from '../src/auth/password-verifier';
 import { hashToken } from '../src/auth/sessions.service';
+import { RedisService } from '../src/common/redis/redis.service';
 import { MAIL_SENDER, type MailSender } from '../src/mail/mail-sender';
+import { RealtimeService } from '../src/realtime/realtime.service';
 import { PermissionsService } from '../src/permissions/permissions.service';
 import { UsersService } from '../src/users/users.service';
 import { deleteAuditLogsForTest } from './audit-maintenance';
@@ -215,6 +217,64 @@ describe('Realtime: revoked sessions are cut off at once (real database + Redis)
     const staffToken = await sessionTokenOf(running.app, prisma, 'T-STAFF-01');
     expect((await post(`/users/${targetId}/force-logout`, staffToken)).status).toBe(403);
     await expectStillConnected(phone.socket);
+  });
+
+  describe('Redis publish failing (Redis down)', () => {
+    /** Runs `fn` with every adapter publish rejecting; returns the unhandled rejections seen. */
+    const withFailingPublish = async (fn: () => Promise<void>) => {
+      const unhandled: unknown[] = [];
+      const listener = (reason: unknown) => unhandled.push(reason);
+      process.on('unhandledRejection', listener);
+      const publish = jest
+        .spyOn(running.app.get(RedisService).pub, 'publish')
+        .mockRejectedValue(new Error('redis down'));
+      try {
+        await fn();
+        await sleep(300);
+        expect(publish).toHaveBeenCalled();
+      } finally {
+        publish.mockRestore();
+        process.off('unhandledRejection', listener);
+      }
+      return unhandled;
+    };
+
+    it('force logout still answers 204, cuts the local socket, leaves nothing unhandled', async () => {
+      const phone = await device();
+      const unhandled = await withFailingPublish(async () => {
+        const cut = expectCut(phone.socket);
+        expect((await post(`/users/${targetId}/force-logout`, actorToken)).status).toBe(204);
+        await cut;
+      });
+      expect(unhandled).toEqual([]);
+    });
+
+    it('password change still answers 204 and leaves nothing unhandled', async () => {
+      const current = await device();
+      await device();
+      const unhandled = await withFailingPublish(async () => {
+        const res = await post('/auth/password/change', current.token).send({
+          currentPassword: RIGHT_PASSWORD,
+          newPassword: NEW_PASSWORD,
+        });
+        expect(res.status).toBe(204);
+      });
+      expect(unhandled).toEqual([]);
+    });
+
+    it('emitToUser still returns the envelope and leaves nothing unhandled', async () => {
+      const phone = await device();
+      let envelope: unknown = null;
+      const unhandled = await withFailingPublish(async () => {
+        const received = nextEvent(phone.socket, 'message:new', 1000);
+        envelope = await running.app
+          .get(RealtimeService)
+          .emitToUser(targetId, 'message:new', { text: 'hi' });
+        await received;
+      });
+      expect(envelope).toMatchObject({ event: 'message:new', data: { text: 'hi' } });
+      expect(unhandled).toEqual([]);
+    });
   });
 
   describe('safety net: the socket re-checks its session', () => {

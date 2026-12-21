@@ -46,11 +46,14 @@ export interface RealtimeClient {
 const LOGGED = new Set<string>(REALTIME_LOGGED_EVENTS);
 const REASONS = new Set<string>(SESSION_REVOKED_REASONS);
 const DEFAULT_RETRY_MS = 5000;
+/** How many delivered ids are remembered to tell a duplicate from a restarted counter. */
+const RECENT_IDS = 1000;
 
 /**
  * Realtime connection of a signed-in app. socket.io reconnects by itself (backoff 1 s → 30 s);
  * each handshake carries `lastEventId` so the server replays what was missed. Events already
- * delivered are dropped by id.
+ * delivered are dropped by id. An id at or below `lastEventId` that is not a recently delivered envelope means
+ * the server's counter restarted (key expired, Redis data lost): subscribers get `sync:reset`.
  */
 export function createRealtimeClient(options: RealtimeClientOptions): RealtimeClient {
   const connect = options.connect ?? io;
@@ -59,6 +62,11 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
   let watermark: number | null = null;
   /** Ids delivered above the watermark (arrived out of order). */
   const ahead = new Set<number>();
+  /**
+   * Recently delivered id → its `at` (insertion order = age). A duplicate is the same envelope
+   * (same id and time); the same id with another time comes from a restarted counter.
+   */
+  const recent = new Map<number, string>();
   let closed = false;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -83,6 +91,11 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     if (watermark === null) return;
     for (const id of ahead) if (id <= watermark) ahead.delete(id);
     while (ahead.delete(watermark + 1)) watermark += 1;
+  };
+
+  const remember = (id: number, at: string) => {
+    recent.set(id, at);
+    if (recent.size > RECENT_IDS) recent.delete(recent.keys().next().value as number);
   };
 
   const settle = (latest: number) => {
@@ -154,10 +167,18 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
   socket.onAny((event: string, payload: unknown) => {
     if (closed || !LOGGED.has(event)) return;
     if (!isRealtimeEnvelope(payload) || payload.event !== event) return;
-    const { id } = payload;
-    if ((watermark !== null && id <= watermark) || ahead.has(id)) return;
+    const { id, at } = payload;
+    if (recent.get(id) === at) return; // replay + live overlap
+    if ((watermark !== null && id <= watermark) || recent.has(id) || ahead.has(id)) {
+      // Never delivered yet already "behind": the server counter restarted. Start over from it.
+      watermark = id - 1;
+      ahead.clear();
+      recent.clear();
+      options.onEvent('sync:reset', { latestEventId: null });
+    }
     ahead.add(id);
     advance();
+    remember(id, at);
     options.onEvent(payload.event, payload);
   });
 

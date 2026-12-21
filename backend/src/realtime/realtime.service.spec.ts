@@ -46,17 +46,26 @@ describe('RealtimeService.revokeSessions', () => {
           calls.push(`disconnect ${rooms.join(',')} ${close}`),
         ),
       })),
+      local: {
+        in: jest.fn((rooms: string[]) => ({
+          disconnectSockets: jest.fn((close: boolean) =>
+            calls.push(`local disconnect ${rooms.join(',')} ${close}`),
+          ),
+        })),
+      },
     };
     const service = new RealtimeService({} as RealtimeEventLog);
     if (opts.attached !== false) service.attach(server as unknown as Server);
     return { service, server, calls };
   }
 
-  it('tells the session rooms session:revoked, then closes their connections', () => {
+  it('tells the session rooms session:revoked, then closes their connections here and elsewhere', () => {
     const t = revokeSetup();
     t.service.revokeSessions(['s1', 's2'], 'force_logout');
+    // The local close does not depend on Redis (the adapter only publishes the remote one).
     expect(t.calls).toEqual([
       'emit session:s1,session:s2 session:revoked {"reason":"force_logout"}',
+      'local disconnect session:s1,session:s2 true',
       'disconnect session:s1,session:s2 true',
     ]);
   });

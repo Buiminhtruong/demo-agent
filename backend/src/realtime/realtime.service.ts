@@ -54,13 +54,17 @@ export class RealtimeService {
   /**
    * Cuts the realtime connections of revoked sessions on every server instance: they get
    * `session:revoked` and are disconnected. Call only AFTER the revoking transaction committed.
-   * Never throws; the periodic re-check of each socket is the safety net.
+   * Never throws. A failed Redis publish (async) is caught by the adapter's safe publisher; the
+   * sockets of this instance are closed without Redis, and the periodic re-check of each socket
+   * is the safety net for the others.
    */
   revokeSessions(sessionIds: string[], reason: SessionRevokedReason): void {
     if (!this.server || sessionIds.length === 0) return;
     const rooms = sessionIds.map(sessionRoom);
     try {
       this.server.to(rooms).emit('session:revoked', { reason });
+      // The Redis adapter only publishes a disconnect request: close the local sockets directly.
+      this.server.local.in(rooms).disconnectSockets(true);
       this.server.in(rooms).disconnectSockets(true);
     } catch {
       this.logger.warn('Realtime disconnect of revoked sessions failed');
