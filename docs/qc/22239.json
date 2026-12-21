@@ -1,0 +1,35 @@
+{
+  "ticket": 22239,
+  "title": "Kết nối tin nhắn tức thời",
+  "url": "http://redmine-ureru.jv-it.com.vn/issues/22239",
+  "parent": { "ticket": 22238, "title": "P2 Trò chuyện và bản PC" },
+  "manual": false,
+  "later": { "ticket": 22243, "title": "Màn chat 1-1 (S-05)", "screen": "S-05 Chat 1-1" },
+  "criteria": [
+    {
+      "id": "AC-1",
+      "text": "Tin mới đến người nhận đang mở app trong vòng 2 giây.",
+      "auto": [
+        "Sự kiện gửi tới một người đến mọi máy đang kết nối của người đó trong vòng 2 giây",
+        "Sự kiện phát từ máy chủ này đến được người kết nối ở máy chủ khác (qua Redis)",
+        "Không có phiên hợp lệ thì không kết nối được; người khác không nhận được sự kiện không phải của mình"
+      ]
+    },
+    {
+      "id": "AC-2",
+      "text": "Mất mạng rồi có lại thì app tự kết nối lại và nhận tin bị lỡ.",
+      "auto": [
+        "App tự kết nối lại sau khi mất kết nối",
+        "Kết nối lại kèm sự kiện cuối đã nhận thì máy chủ gửi bù các sự kiện bị lỡ, đúng thứ tự, không trùng"
+      ]
+    },
+    {
+      "id": "AC-3",
+      "text": "Người bị buộc đăng xuất bị ngắt kết nối ngay.",
+      "auto": [
+        "Khi buộc đăng xuất, khóa tài khoản hay đổi/đặt lại mật khẩu, máy chủ ngắt ngay các kết nối của phiên bị thu hồi",
+        "App nhận tin bị thu hồi phiên thì về màn đăng nhập"
+      ]
+    }
+  ]
+}

@@ -22,7 +22,36 @@ describe('loadConfig', () => {
         from: 'no-reply@shisetsu.local',
       },
       appWebUrl: 'http://localhost:8081',
+      redisUrl: 'redis://localhost:6379',
     });
+  });
+
+  describe('REDIS_URL', () => {
+    it.each([
+      'redis://localhost:6379',
+      'redis://cache:6380/15',
+      'rediss://user:pass@cache.example.com:6380/0',
+    ])('accepts %s', (value) => {
+      expect(loadConfig({ REDIS_URL: value }).redisUrl).toBe(value);
+    });
+
+    it('empty → the dev default', () => {
+      expect(loadConfig({ REDIS_URL: ' ' }).redisUrl).toBe('redis://localhost:6379');
+    });
+
+    it.each(['localhost:6379', 'http://cache:6379', 'redis://', 'redis://cache:6379/16'])(
+      'rejects %s without echoing the value',
+      (value) => {
+        let message = '';
+        try {
+          loadConfig({ REDIS_URL: value });
+        } catch (err) {
+          message = String(err);
+        }
+        expect(message).toMatch(/REDIS_URL/);
+        expect(message).not.toContain(value);
+      },
+    );
   });
 
   it('reads PORT, DATABASE_URL, CORS_ORIGINS (comma-separated origins)', () => {

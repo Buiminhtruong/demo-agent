@@ -31,6 +31,7 @@ import { PrismaService } from '../common/prisma/prisma.service';
 import { MAIL_SENDER, type MailSender } from '../mail/mail-sender';
 import type { AuthUser } from '../permissions/current-user';
 import { ScopeService } from '../permissions/scope.service';
+import { RealtimeService } from '../realtime/realtime.service';
 import { lockableRoles, USER_ERRORS } from '../users/users.service';
 import {
   AuthService,
@@ -74,6 +75,7 @@ export class PasswordService {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(MAIL_SENDER) private readonly mail: MailSender,
     @Inject(PASSWORD_MANAGER) private readonly passwords: PasswordManager,
+    private readonly realtime: RealtimeService,
   ) {}
 
   /**
@@ -180,17 +182,19 @@ export class PasswordService {
     }
 
     const self = selfOf(user, { ip: ctx.ip, device: deviceOf(input.device, ctx.userAgent) });
-    await this.prisma.$transaction(async (tx) => {
+    const revokedIds = await this.prisma.$transaction(async (tx) => {
       await tx.user.update({
         where: { id: user.id },
         data: { passwordChangeRequired: false, tempPasswordExpiresAt: null, failedLoginCount: 0 },
       });
-      const revokedSessions = await this.sessions.revokeAllForUser(user.id, tx, now);
+      const ids = await this.sessions.revokeAllForUser(user.id, tx, now);
       await this.audit.record(
-        { ...self, action: 'password_reset_completed', details: { revokedSessions } },
+        { ...self, action: 'password_reset_completed', details: { revokedSessions: ids.length } },
         tx,
       );
+      return ids;
     });
+    this.realtime.revokeSessions(revokedIds, 'password_reset');
   }
 
   /**
@@ -225,24 +229,22 @@ export class PasswordService {
     }
 
     const now = new Date();
-    await this.prisma.$transaction(async (tx) => {
+    const revokedIds = await this.prisma.$transaction(async (tx) => {
       await tx.user.update({
         where: { id: user.id },
         data: { passwordChangeRequired: false, tempPasswordExpiresAt: null },
       });
       // A reset link sent earlier must not set the password again after this change.
       await tx.passwordResetToken.deleteMany({ where: { userId: user.id } });
-      const revokedSessions = await this.sessions.revokeOthersForUser(
-        user.id,
-        sessionToken,
-        tx,
-        now,
-      );
+      const ids = await this.sessions.revokeOthersForUser(user.id, sessionToken, tx, now);
       await this.audit.record(
-        { ...self, action: 'password_changed', details: { revokedSessions } },
+        { ...self, action: 'password_changed', details: { revokedSessions: ids.length } },
         tx,
       );
+      return ids;
     });
+    // The current session keeps its connection; the other devices are cut.
+    this.realtime.revokeSessions(revokedIds, 'password_changed');
   }
 
   /**
@@ -282,7 +284,7 @@ export class PasswordService {
 
     const now = new Date();
     const expiresAt = new Date(now.getTime() + TEMP_PASSWORD_TTL_DAYS * DAY_MS);
-    const done = await this.prisma.$transaction(async (tx) => {
+    const revokedIds = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.user.updateMany({
         where: {
           id: target.id,
@@ -296,10 +298,10 @@ export class PasswordService {
           failedLoginCount: 0,
         },
       });
-      if (count !== 1) return false;
+      if (count !== 1) return null;
       // A reset link sent earlier must not replace the temporary password.
       await tx.passwordResetToken.deleteMany({ where: { userId: target.id } });
-      const revokedSessions = await this.sessions.revokeAllForUser(target.id, tx, now);
+      const ids = await this.sessions.revokeAllForUser(target.id, tx, now);
       await this.audit.record(
         {
           action: 'temporary_password_issued',
@@ -308,13 +310,14 @@ export class PasswordService {
           facilityId: target.facilityId,
           ip: ctx.ip,
           device: deviceOf(undefined, ctx.userAgent),
-          details: { expiresAt: expiresAt.toISOString(), revokedSessions },
+          details: { expiresAt: expiresAt.toISOString(), revokedSessions: ids.length },
         },
         tx,
       );
-      return true;
+      return ids;
     });
-    if (!done) throw new NotFoundException('Not found');
+    if (!revokedIds) throw new NotFoundException('Not found');
+    this.realtime.revokeSessions(revokedIds, 'temporary_password');
     return { temporaryPassword, expiresAt: expiresAt.toISOString() };
   }
 }

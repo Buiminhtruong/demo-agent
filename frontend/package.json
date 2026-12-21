@@ -24,7 +24,8 @@
     "react-native": "0.88.2",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.31.0",
-    "react-native-web": "^0.21.4"
+    "react-native-web": "^0.21.4",
+    "socket.io-client": "^4.8.4"
   },
   "devDependencies": {
     "@testing-library/react-native": "^14.1.1",
@@ -36,6 +37,9 @@
   },
   "jest": {
     "preset": "jest-expo",
+    "setupFiles": [
+      "<rootDir>/test-utils/jest-setup.ts"
+    ],
     "testPathIgnorePatterns": [
       "/node_modules/",
       "/dist/",

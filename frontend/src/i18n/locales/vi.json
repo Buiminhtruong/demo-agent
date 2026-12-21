@@ -142,7 +142,8 @@
       "forgotPassword": "Quên mật khẩu",
       "notice": "Cấm dùng cho việc riêng và gửi thông tin cá nhân của trẻ khi không cần thiết",
       "invalidCredentials": "Mã nhân viên hoặc mật khẩu không đúng.",
-      "locked": "Tài khoản bị khóa do đăng nhập sai nhiều lần. Vui lòng liên hệ trưởng cơ sở."
+      "locked": "Tài khoản bị khóa do đăng nhập sai nhiều lần. Vui lòng liên hệ trưởng cơ sở.",
+      "sessionEnded": "Phiên đăng nhập đã kết thúc. Vui lòng đăng nhập lại."
     },
     "twoFactor": {
       "title": "Xác thực 2 bước",
