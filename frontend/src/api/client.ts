@@ -37,7 +37,8 @@ export interface HealthResponse {
   db: 'up';
 }
 
-function apiBaseUrl(): string {
+/** API base URL without a trailing slash (also the realtime server). */
+export function apiBaseUrl(): string {
   // Expo only inlines the value when written exactly as `process.env.EXPO_PUBLIC_...` (no alias).
   const url = process.env.EXPO_PUBLIC_API_URL || DEFAULT_API_URL;
   return url.replace(/\/+$/, '');
