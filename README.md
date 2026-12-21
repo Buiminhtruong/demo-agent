@@ -128,6 +128,18 @@ Mật khẩu chỉ nằm ở Auth0; backend đặt mật khẩu qua Management A
 
 Biến trong `backend/.env`: `APP_WEB_URL` — địa chỉ web app dùng trong link email (mặc định `http://localhost:8081`, không có `/` cuối).
 
+## Kết nối tức thời (Socket.IO + Redis)
+
+App đang đăng nhập giữ một kết nối Socket.IO với backend (cùng địa chỉ và cổng với API, `EXPO_PUBLIC_API_URL`) để nhận sự kiện ngay (tin nhắn mới... — sự kiện của từng tính năng làm ở ticket sau).
+
+- **Cần Redis.** Thiếu Redis thì API vẫn chạy nhưng sự kiện tức thời không gửi được (log ghi cảnh báo). Máy dev: `npm run db:up` đã bật Redis (cổng 6379). Môi trường thật (nhiều máy chủ): mọi máy chủ backend dùng CHUNG một Redis (vd Amazon ElastiCache); Redis vừa chuyển sự kiện giữa các máy chủ, vừa lưu sự kiện gần đây để gửi bù.
+- Biến trong `backend/.env`: `REDIS_URL` — mặc định `redis://localhost:6379`; dạng `redis://` hoặc `rediss://` (TLS), có thể kèm user/mật khẩu và số database 0–15 ở cuối (vd `rediss://user:pass@host:6380/0`).
+- Test e2e dùng database Redis riêng (mặc định `redis://localhost:6379/15`, đổi bằng `TEST_REDIS_URL` trong shell hoặc `backend/.env.test`) và chỉ xoá khóa `rt:*` của database đó; từ chối chạy nếu số database là 0.
+- Bắt tay: app gửi `auth: { token, lastEventId? }` (token phiên như API). Phiên không hợp lệ → `connect_error` với `data.code` = `UNAUTHORIZED`; mật khẩu tạm chưa đổi → `PASSWORD_CHANGE_REQUIRED`. Mỗi kết nối vào phòng `user:{id}` và `session:{id}`.
+- Gửi sự kiện từ backend: `RealtimeService.emitToUser(userId, event, data)` (tên sự kiện trong `shared/src/constants/realtime.ts`). Mỗi sự kiện có số thứ tự tăng dần theo người nhận, lưu 7 ngày (tối đa 1000 sự kiện / người). Kết nối lại kèm `lastEventId` thì được gửi bù đúng thứ tự rồi `sync:ready`; quá cũ thì nhận `sync:reset` (app tải lại qua API).
+- Thu hồi phiên (đăng xuất, buộc đăng xuất, khóa tài khoản, đổi / đặt lại mật khẩu, mật khẩu tạm): sau khi lưu xong, các kết nối của phiên bị thu hồi nhận `session:revoked { reason }` và bị ngắt ngay, ở mọi máy chủ. Đổi mật khẩu thì phiên đang dùng vẫn giữ kết nối. Ngoài ra mỗi kết nối tự kiểm lại phiên mỗi 60 giây và trước mỗi sự kiện app gửi lên.
+- App (`frontend/src/realtime/`): `RealtimeProvider` (nằm trong `AuthProvider`) tự kết nối khi đăng nhập, ngắt khi đăng xuất, tự kết nối lại (chờ 1 giây → tối đa 30 giây), bỏ sự kiện trùng theo số thứ tự. Màn hình nghe sự kiện bằng `useRealtime().subscribe(event, handler)`. Nhận `session:revoked` → đăng xuất trên máy này và về màn đăng nhập kèm thông báo.
+
 ## Ngôn ngữ giao diện (i18n)
 
 - Mọi chữ hiển thị nằm trong `frontend/src/i18n/locales/{lang}.json` (`ja` là bản chuẩn và là ngôn ngữ mặc định; `vi` là bản gốc tiếng Việt). Màn hình chỉ gọi `t('nhom.khoa')`, có thể kèm tham số `t('khoa', { name: 'An' })` cho chỗ `{name}`.
@@ -157,10 +169,11 @@ Sửa `backend/prisma/schema.prisma`, rồi tạo migration từ thư mục gố
 - `'jest' is not recognized` sau khi cài: chạy `npm rebuild jest`.
 - Database `shisetsu_test` không tồn tại (test e2e lỗi): script tạo DB này chỉ chạy khi volume Postgres còn trống. Nếu volume đã có từ trước, chạy `docker compose down -v` rồi `npm run db:up`, `npm run db:migrate`, `npm run db:seed`. **Cảnh báo: lệnh này xoá toàn bộ dữ liệu database trên máy.**
 - `npm run test:e2e` từ chối chạy: tên database test phải kết thúc bằng `_test` (kiểm tra `TEST_DATABASE_URL` / `backend/.env.test`).
+- Backend báo không kết nối được Redis / test kết nối tức thời lỗi: kiểm tra Redis đang chạy (`docker compose ps`, bật bằng `npm run db:up`) và `REDIS_URL` (`TEST_REDIS_URL` cho e2e).
 
 ## 9. Cấu trúc thư mục
 
 - `shared/` — mã dùng chung: danh sách vai trò, mã lỗi API, schema kiểm tra dữ liệu (zod)
 - `backend/` — máy chủ NestJS; `prisma/` (schema, migration, seed), `src/`, `test/` (e2e)
-- `frontend/` — app Expo Router: `app/` (các màn hình), `src/` (api, i18n tiếng Nhật), `__tests__/` (test màn hình)
+- `frontend/` — app Expo Router: `app/` (các màn hình), `src/` (api, auth, realtime — kết nối tức thời, i18n tiếng Nhật), `__tests__/` (test màn hình)
 - `docker/` — cấu hình khởi tạo PostgreSQL (tạo DB test); `docker-compose.yml` ở thư mục gốc
